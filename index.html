@@ -1,0 +1,4728 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>ロボット相撲 3D シミュレーター (3kg RC型 公式ルール準拠)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Noto+Sans+JP:wght@400;600;700;900&family=Orbitron:wght@600;800&display=swap" rel="stylesheet">
+  <!-- Three.js & Loaders (r128) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fflate@0.7.2/umd/index.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/MTLLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/FBXLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/3MFLoader.js"></script>
+
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background-color: #090d16;
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      color: #f1f5f9;
+    }
+    .font-digital { font-family: 'Orbitron', 'Inter', sans-serif; }
+    #canvas-container {
+      position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1;
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    /* モダンダークスポーツグラスUI */
+    .glass {
+      background: rgba(12, 18, 32, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.48);
+    }
+    .glass-strong {
+      background: rgba(9, 14, 26, 0.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    /* スクロールバー */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.6); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.9); }
+
+    /* スライダー */
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      height: 5px; border-radius: 999px; background: rgba(51, 65, 85, 0.95); outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: #38bdf8; cursor: pointer;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
+    }
+    input[type="range"].slider-p2::-webkit-slider-thumb {
+      background: #fb7185;
+      box-shadow: 0 0 8px rgba(251, 113, 133, 0.75);
+    }
+
+
+    /* カウントダウン・有効バナー（土俵と重ならない右上端表示） */
+    #banner-overlay {
+      top: calc(env(safe-area-inset-top, 0px) + 78px);
+      right: calc(env(safe-area-inset-right, 0px) + 16px);
+      max-width: min(340px, calc(100vw - 24px));
+      z-index: 28;
+    }
+    #banner-text {
+      background: rgba(9, 14, 26, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.52);
+      transform-origin: right top;
+    }
+    @keyframes popBanner {
+      0% { transform: scale(0.72); opacity: 0; }
+      20% { transform: scale(1.04); opacity: 1; }
+      82% { transform: scale(1.0); opacity: 1; }
+      100% { transform: scale(1.05); opacity: 0; }
+    }
+    .banner-pop { animation: popBanner 1.05s ease-out forwards; }
+
+    /* ドロップゾーン */
+    .drop-active {
+      border-color: #38bdf8 !important;
+      background: rgba(56, 189, 248, 0.16) !important;
+    }
+    .drop-active-enemy {
+      border-color: #fb7185 !important;
+      background: rgba(244, 63, 94, 0.16) !important;
+    }
+
+    /* ===== モバイル・横画面 & タッチ押しボタン対応 ===== */
+    html, body {
+      height: 100vh;
+      height: 100dvh;
+      overscroll-behavior: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      position: fixed;
+      inset: 0;
+    }
+    #canvas-container {
+      height: 100vh;
+      height: 100dvh;
+    }
+    #settings-panel, #result-modal > div {
+      touch-action: pan-y;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    @media (pointer: coarse) {
+      input[type="range"]::-webkit-slider-thumb {
+        width: 20px;
+        height: 20px;
+      }
+    }
+
+    /* 画面押しボタン表示切替ボタン状態 */
+    #btn-touch-toggle {
+      border: 1px solid rgba(100, 116, 139, 0.55);
+    }
+    #btn-touch-toggle.is-active {
+      border-color: #38bdf8;
+      background: rgba(14, 165, 233, 0.25);
+      color: #bae6fd;
+    }
+
+
+    /* 押しボタンUI本体（デフォルト非表示、touch-ui-active時のみ表示） */
+    #touch-controls {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 24;
+      pointer-events: none;
+    }
+    body.touch-ui-active #touch-controls {
+      display: block;
+    }
+
+    .touch-pad {
+      position: fixed;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+      width: 92px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: auto;
+      touch-action: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #touch-pad-l {
+      left: calc(env(safe-area-inset-left, 0px) + 10px);
+    }
+    #touch-pad-r {
+      right: calc(env(safe-area-inset-right, 0px) + 10px);
+    }
+
+    .touch-pad-label {
+      text-align: center;
+      font-family: 'Orbitron', 'Inter', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #7dd3fc;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    .touch-btn {
+      height: 68px;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      background: rgba(12, 18, 32, 0.56);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 2px solid rgba(148, 163, 184, 0.35);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+      color: #e2e8f0;
+      pointer-events: none; /* 親の .touch-pad で一括キャプチャするため */
+      transition: transform 0.06s ease, background-color 0.06s ease, border-color 0.06s ease, box-shadow 0.06s ease;
+    }
+    .touch-btn .touch-arrow {
+      font-size: 20px;
+      line-height: 1;
+      font-weight: 900;
+    }
+    .touch-btn .touch-sub {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      opacity: 0.9;
+    }
+    .touch-btn-fwd {
+      border-color: rgba(56, 189, 248, 0.52);
+    }
+    .touch-btn-rev {
+      border-color: rgba(251, 191, 36, 0.48);
+    }
+    .touch-btn-fwd.is-pressed {
+      transform: scale(0.94);
+      background: rgba(14, 165, 233, 0.58);
+      border-color: #7dd3fc;
+      color: #ffffff;
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.75);
+    }
+    .touch-btn-rev.is-pressed {
+      transform: scale(0.94);
+      background: rgba(245, 158, 11, 0.54);
+      border-color: #fcd34d;
+      color: #ffffff;
+      box-shadow: 0 0 18px rgba(251, 191, 36, 0.7);
+    }
+
+    /* タッチUI表示中：左右ボタンと干渉しないよう試合開始ボタンを中央配置 */
+    body.touch-ui-active footer {
+      left: calc(env(safe-area-inset-left, 0px) + 112px) !important;
+      right: calc(env(safe-area-inset-right, 0px) + 112px) !important;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 12px) !important;
+      flex-direction: row !important;
+      align-items: flex-end !important;
+      justify-content: center !important;
+      gap: 6px !important;
+    }
+    body.touch-ui-active #hud-center-actions {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+      z-index: 26;
+      flex-direction: row !important;
+      gap: 6px !important;
+    }
+    body.touch-ui-active #btn-hud-start {
+      padding: 7px 14px !important;
+      font-size: 11px !important;
+      white-space: nowrap;
+      border-radius: 12px !important;
+    }
+    body.touch-ui-active #btn-hud-pairing {
+      padding: 6px 10px !important;
+      font-size: 10px !important;
+      white-space: nowrap;
+    }
+
+    /* 縦画面時の押しボタン位置微調整（操作ボタンとの重なり回避） */
+    @media (orientation: portrait) {
+      body.touch-ui-active footer {
+        left: calc(env(safe-area-inset-left, 0px) + 10px) !important;
+        right: calc(env(safe-area-inset-right, 0px) + 10px) !important;
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 186px) !important;
+      }
+      body.touch-ui-active #hud-center-actions {
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 186px);
+      }
+    }
+
+    /* スマホ横画面（低画面高）のコンパクト化 */
+    @media (orientation: landscape) and (max-height: 560px) {
+      header {
+        top: calc(env(safe-area-inset-top, 0px) + 6px) !important;
+        left: calc(env(safe-area-inset-left, 0px) + 8px) !important;
+        right: calc(env(safe-area-inset-right, 0px) + 8px) !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 6px !important;
+      }
+      header > div {
+        padding: 4px 8px !important;
+        border-radius: 12px !important;
+        flex-shrink: 0;
+      }
+      header h1 {
+        font-size: 11px !important;
+        white-space: nowrap;
+      }
+      header h1 span.text-amber-300 {
+        display: none;
+      }
+      #gamepad-status {
+        font-size: 9px !important;
+        gap: 4px !important;
+        white-space: nowrap;
+      }
+      #scoreboard-match {
+        padding: 3px 10px !important;
+        gap: 8px !important;
+        white-space: nowrap;
+      }
+      #scoreboard-match .border-x {
+        padding-left: 6px !important;
+        padding-right: 6px !important;
+      }
+      #scoreboard-match .font-digital.text-2xl {
+        font-size: 18px !important;
+        line-height: 1 !important;
+      }
+      #p1-yuhkoh-dots span,
+      #p2-yuhkoh-dots span {
+        width: 8px !important;
+        height: 8px !important;
+      }
+      #scoreboard-practice {
+        padding: 4px 10px !important;
+        gap: 6px !important;
+        white-space: nowrap;
+      }
+      header button {
+        padding: 5px 8px !important;
+        font-size: 10px !important;
+        white-space: nowrap;
+        border-radius: 10px !important;
+      }
+      #settings-panel {
+        top: calc(env(safe-area-inset-top, 0px) + 52px) !important;
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 8px) !important;
+        left: calc(env(safe-area-inset-left, 0px) + 8px) !important;
+        width: min(320px, 82vw) !important;
+        padding: 12px !important;
+        z-index: 45 !important;
+      }
+      .touch-pad {
+        width: 86px;
+        gap: 6px;
+      }
+      .touch-btn {
+        height: 60px;
+        border-radius: 14px;
+      }
+      .touch-btn .touch-arrow { font-size: 18px; }
+      body.touch-ui-active footer {
+        left: calc(env(safe-area-inset-left, 0px) + 104px) !important;
+        right: calc(env(safe-area-inset-right, 0px) + 104px) !important;
+      }
+      body.touch-ui-active #hud-center-actions {
+        bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+      }
+      #banner-overlay {
+        top: calc(env(safe-area-inset-top, 0px) + 52px);
+        right: calc(env(safe-area-inset-right, 0px) + 10px);
+        z-index: 28;
+      }
+      #banner-text {
+        padding: 6px 12px !important;
+        border-radius: 12px !important;
+      }
+      #banner-main {
+        font-size: 1.75rem !important;
+      }
+      #banner-sub {
+        font-size: 0.72rem !important;
+        margin-top: 2px !important;
+      }
+      #result-modal > div {
+        padding: 16px 20px !important;
+        max-height: 92dvh;
+        overflow-y: auto;
+      }
+      #result-title { font-size: 1.4rem !important; }
+      #result-score { margin-bottom: 14px !important; }
+    }
+
+    /* 特に幅が狭い横画面（iPhone SEなど ~720px以下）では副ラベルを詰めて1行維持 */
+    @media (orientation: landscape) and (max-height: 560px) and (max-width: 720px) {
+      .touch-toggle-label { display: none; }
+      #camera-label { display: none; }
+      .panel-btn-sub { display: none; }
+      #scoreboard-practice span.text-xs { font-size: 11px !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D 描画コンテナ -->
+  <div id="canvas-container"></div>
+
+  <!-- 上部スコアボード & ステータス -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+    <!-- 左：タイトル & コントローラ状態 -->
+    <div class="glass rounded-2xl px-4 py-2.5 pointer-events-auto flex items-center gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-sky-400 animate-pulse"></span>
+          <h1 class="text-sm sm:text-base font-black tracking-wide text-white leading-tight">
+            ロボット相撲 <span class="text-sky-400">3D</span>
+            <span class="text-[10px] font-semibold text-amber-300 ml-1">3kg RC型</span>
+          </h1>
+        </div>
+        <div id="gamepad-status" class="text-[11px] text-slate-300 mt-0.5 flex items-center gap-1.5" title="2P対戦時はクリックでペアリング設定を表示">
+          <span id="gp-dot-1" class="w-2 h-2 rounded-full bg-slate-500"></span>
+          <span id="gp-text-1">1P: キーボード</span>
+          <span class="text-slate-500">|</span>
+          <span id="gp-dot-2" class="w-2 h-2 rounded-full bg-slate-500"></span>
+          <span id="gp-text-2">2P: CPU</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 中央：スコアボード（公式3本勝負・有効2本先取 / 練習モード時はバッジ表示） -->
+    <div id="scoreboard-match" class="glass rounded-2xl px-5 py-2 pointer-events-auto flex items-center gap-5 mx-auto">
+      <!-- 1P (青) -->
+      <div class="flex items-center gap-2.5">
+        <div class="text-right">
+          <div class="text-[10px] font-bold text-sky-400 tracking-wider">PLAYER 1</div>
+          <div class="flex gap-1 justify-end mt-1" id="p1-yuhkoh-dots">
+            <span class="w-3 h-3 rounded-full border border-sky-400/70 bg-transparent transition-all"></span>
+            <span class="w-3 h-3 rounded-full border border-sky-400/70 bg-transparent transition-all"></span>
+          </div>
+        </div>
+        <div id="p1-score" class="font-digital text-2xl sm:text-3xl font-extrabold text-sky-400">0</div>
+      </div>
+
+      <div class="flex flex-col items-center px-2.5 border-x border-slate-600/50">
+        <span id="rule-sub-label" class="text-[9px] text-slate-400 font-semibold">2本先取</span>
+        <span id="round-label" class="font-digital text-xs font-bold text-amber-300">R-1</span>
+        <span id="match-timer" class="font-digital text-[11px] text-slate-200 mt-0.5">03:00</span>
+      </div>
+
+      <!-- 2P / CPU (赤) -->
+      <div class="flex items-center gap-2.5">
+        <div id="p2-score" class="font-digital text-2xl sm:text-3xl font-extrabold text-rose-400">0</div>
+        <div class="text-left">
+          <div id="p2-label" class="text-[10px] font-bold text-rose-400 tracking-wider">CPU (普通)</div>
+          <div class="flex gap-1 justify-start mt-1" id="p2-yuhkoh-dots">
+            <span class="w-3 h-3 rounded-full border border-rose-400/70 bg-transparent transition-all"></span>
+            <span class="w-3 h-3 rounded-full border border-rose-400/70 bg-transparent transition-all"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 操作練習モード用ヘッダー -->
+    <div id="scoreboard-practice" class="hidden glass rounded-2xl px-5 py-2.5 pointer-events-auto flex items-center gap-3 mx-auto border-emerald-400/40">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span class="text-xs sm:text-sm font-black text-emerald-300 tracking-wider">操作練習モード（ソロ）</span>
+      <span class="text-[11px] text-slate-300 hidden sm:inline">片輪旋回・急停止・土俵際練習</span>
+      <button id="btn-practice-reset" class="px-2.5 py-1 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-[11px] font-bold text-white transition">
+        ↺ 仕切り線へ復帰
+      </button>
+    </div>
+
+    <!-- 右：クイックボタン -->
+    <div class="glass rounded-2xl p-1.5 pointer-events-auto flex items-center gap-1.5">
+      <button id="btn-touch-toggle" type="button" class="px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-xs font-semibold text-slate-100 transition flex items-center gap-1 whitespace-nowrap" title="画面押しボタン表示切替">
+        <span>🕹</span>
+        <span class="touch-toggle-label">ボタン</span>
+      </button>
+      <button id="btn-camera-cycle" class="px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-xs font-semibold text-slate-100 transition flex items-center gap-1.5" title="カメラ切替 (C)">
+        <svg class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+        <span id="camera-label">RC視点</span>
+      </button>
+      <button id="btn-audio-toggle" class="px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-xs font-semibold text-slate-100 transition" title="サウンド切替">
+        🔊
+      </button>
+      <button id="btn-toggle-panel" class="px-3 py-1.5 rounded-xl bg-sky-600/90 hover:bg-sky-500 text-xs font-bold text-white transition flex items-center gap-1">
+        ⚙ 設定<span class="panel-btn-sub"> / CAD</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 左サイド：設定 & 3D CADインポートパネル -->
+  <aside id="settings-panel" class="fixed top-20 left-3 bottom-28 w-72 sm:w-80 z-30 glass rounded-2xl p-4 flex flex-col gap-3 overflow-y-auto transition-transform duration-300">
+    <div class="flex items-center justify-between border-b border-slate-700/70 pb-2">
+      <h2 class="text-sm font-bold text-white">⚙ 競技設定 &amp; 3D CAD</h2>
+      <button id="btn-close-panel" class="text-slate-400 hover:text-white text-lg leading-none px-1">&times;</button>
+    </div>
+
+    <!-- ゲームモード -->
+    <section class="space-y-1.5">
+      <label class="text-[11px] font-bold text-slate-300 uppercase tracking-wider">ゲームモード</label>
+      <select id="select-match-mode" class="w-full bg-slate-900/90 border border-slate-600/70 rounded-xl px-3 py-2 text-xs font-semibold text-white outline-none focus:border-sky-400">
+        <option value="cpu-easy">CPU対戦（易しい）</option>
+        <option value="cpu-normal" selected>CPU対戦（普通）</option>
+        <option value="cpu-hard">CPU対戦（強い）</option>
+        <option value="pvp">2Pローカル対戦（ペアリング設定可）</option>
+        <option value="practice">操作練習（ソロ・敵なし）</option>
+      </select>
+
+      <!-- 2P対戦時 コントローラ / キーボード ペアリング設定 -->
+      <div id="pvp-pairing-box" class="hidden space-y-2 bg-slate-900/80 border border-sky-400/35 rounded-xl p-2.5">
+        <div class="flex items-center justify-between gap-1">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-[11px] font-bold text-amber-300 whitespace-nowrap">🎮 2P ペアリング</span>
+            <span id="pair-pad-count" class="text-[9.5px] font-semibold text-slate-400 whitespace-nowrap">検出: 0台</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button id="btn-pair-swap" type="button" class="px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[9.5px] font-bold text-slate-200 transition" title="1Pと2Pの割当を入替">
+              1P⇄2P
+            </button>
+            <button id="btn-pair-reset" type="button" class="px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[9.5px] font-bold text-slate-300 transition" title="自動割り当てに戻す">
+              自動
+            </button>
+          </div>
+        </div>
+
+        <!-- 1P 割り当て -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-[10px]">
+            <div class="flex items-center gap-1.5 font-bold text-sky-300">
+              <span id="pair-act-1" class="w-2 h-2 rounded-full bg-slate-600 transition-colors"></span>
+              <span>1P 入力</span>
+            </div>
+            <button id="btn-pair-listen-1" type="button" class="px-1.5 py-0.5 rounded-md bg-sky-600/30 hover:bg-sky-600/50 border border-sky-400/50 text-[9.5px] font-bold text-sky-200 transition">
+              入力で割当
+            </button>
+          </div>
+          <select id="select-pair-p1" class="w-full bg-slate-950/90 border border-sky-500/40 rounded-lg px-2 py-1.5 text-[10.5px] font-semibold text-white outline-none focus:border-sky-400"></select>
+        </div>
+
+        <!-- 2P 割り当て -->
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-[10px]">
+            <div class="flex items-center gap-1.5 font-bold text-rose-300">
+              <span id="pair-act-2" class="w-2 h-2 rounded-full bg-slate-600 transition-colors"></span>
+              <span>2P 入力</span>
+            </div>
+            <button id="btn-pair-listen-2" type="button" class="px-1.5 py-0.5 rounded-md bg-rose-600/30 hover:bg-rose-600/50 border border-rose-400/50 text-[9.5px] font-bold text-rose-200 transition">
+              入力で割当
+            </button>
+          </div>
+          <select id="select-pair-p2" class="w-full bg-slate-950/90 border border-rose-500/40 rounded-lg px-2 py-1.5 text-[10.5px] font-semibold text-white outline-none focus:border-rose-400"></select>
+        </div>
+
+        <!-- ワンクリック構成プリセット -->
+        <div class="grid grid-cols-2 gap-1 pt-0.5">
+          <button id="btn-pair-preset-pad-kb" type="button" class="py-1 px-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-600/80 text-[9.5px] font-semibold text-slate-200 transition">
+            1Pパッド / 2Pキー
+          </button>
+          <button id="btn-pair-preset-kb-pad" type="button" class="py-1 px-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-600/80 text-[9.5px] font-semibold text-slate-200 transition">
+            1Pキー / 2Pパッド
+          </button>
+          <button id="btn-pair-preset-kb2" type="button" class="py-1 px-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-600/80 text-[9.5px] font-semibold text-slate-200 transition">
+            キーボード分割×2
+          </button>
+          <button id="btn-pair-preset-pads" type="button" class="py-1 px-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-slate-600/80 text-[9.5px] font-semibold text-slate-200 transition">
+            コントローラ×2
+          </button>
+        </div>
+
+        <!-- ボタン待ち中ガイド -->
+        <div id="pair-listen-banner" class="hidden rounded-lg bg-amber-500/20 border border-amber-400/60 px-2 py-1.5 text-[10px] text-amber-200 font-semibold flex items-center justify-between gap-2">
+          <span id="pair-listen-text">割当対象のボタンかキーを押してください…</span>
+          <button id="btn-pair-listen-cancel" type="button" class="shrink-0 px-1.5 py-0.5 rounded bg-slate-900/80 hover:bg-slate-800 text-[9px] text-slate-200">中止</button>
+        </div>
+
+        <!-- 重複警告 -->
+        <div id="pair-conflict-banner" class="hidden rounded-lg bg-rose-500/20 border border-rose-400/60 px-2 py-1.5 text-[9.5px] text-rose-200 font-semibold space-y-1">
+          <div id="pair-conflict-text">⚠ キー配置が重複しています</div>
+          <button id="btn-pair-fix-conflict" type="button" class="w-full py-0.5 rounded bg-rose-600/70 hover:bg-rose-500 text-[9.5px] font-bold text-white transition">左右分割に自動修正</button>
+        </div>
+
+        <!-- 現在の割当・操作キー案内 -->
+        <div id="pair-summary" class="text-[9.5px] text-slate-300 bg-slate-950/60 border border-slate-700/60 rounded-lg px-2 py-1.5 leading-relaxed whitespace-pre-line"></div>
+      </div>
+
+      <div id="cpu-info-box" class="space-y-1.5">
+        <label class="flex items-center justify-between bg-slate-900/70 border border-slate-700/80 rounded-xl px-3 py-2 cursor-pointer">
+          <div>
+            <div class="text-[11px] font-bold text-rose-300">CPU経路表示（デバッグ）</div>
+            <div class="text-[9px] text-slate-400">計画ルート＆遅延認識リングを表示</div>
+          </div>
+          <input id="chk-show-cpu-path" type="checkbox" checked class="rounded accent-rose-400 w-4 h-4" />
+        </label>
+        <div class="text-[10px] text-slate-400 bg-slate-900/50 border border-slate-700/60 rounded-xl px-2.5 py-1.5 leading-relaxed">
+          CPU反応ラグ (0.2x〜1.5xランダム):<br>
+          <span class="text-rose-300 font-semibold">易 1.12s (0.22〜1.68s) / 普 0.72s (0.14〜1.08s) / 強 0.24s (0.05〜0.36s)</span><br>
+          CPU速度倍率 (毎試合ランダム・試合中一定):<br>
+          <span class="text-amber-300 font-semibold">易 0.50〜0.83x / 普 0.84〜1.16x / 強 1.17〜1.50x</span><br>
+          今試合の速度: <span id="cpu-speed-value" class="font-digital text-amber-300 font-bold">1.00x</span><br>
+          開始操作: <span class="text-sky-300 font-semibold">PS 〇ボタン / Enter</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 操作モード -->
+    <section class="space-y-1.5">
+      <label class="text-[11px] font-bold text-slate-300 uppercase tracking-wider">1P 操作設定（対向二輪タンク専用）</label>
+      <label class="flex items-center justify-between bg-slate-900/70 border border-slate-700/80 rounded-xl px-3 py-2 cursor-pointer">
+        <div>
+          <div class="text-[11px] font-bold text-sky-300">PWM制御（アナログ比例）</div>
+          <div class="text-[9px] text-slate-400">OFF時はデジタル100%出力</div>
+        </div>
+        <input id="chk-pwm-enabled" type="checkbox" class="rounded accent-sky-400 w-4 h-4" />
+      </label>
+      <label class="flex items-center gap-2 text-[11px] text-slate-200 cursor-pointer pt-0.5">
+        <input id="chk-invert-steer" type="checkbox" class="rounded accent-sky-400 w-3.5 h-3.5" />
+        <span>左右反転（ステアリング反転）</span>
+      </label>
+      <label class="flex items-center justify-between gap-2 text-[11px] text-slate-200 pt-1">
+        <span>画面押しボタン (1P)</span>
+        <select id="select-touch-mode" class="bg-slate-900/90 border border-slate-600/70 rounded-lg px-2 py-1 text-[10px] font-semibold text-white outline-none focus:border-sky-400">
+          <option value="auto" selected>自動（タッチ端末）</option>
+          <option value="on">常に表示</option>
+          <option value="off">非表示</option>
+        </select>
+      </label>
+      <p id="ctrl-hint-text" class="text-[10px] text-slate-400 leading-relaxed">
+        PSパッド: 左スティック上下(L輪)＋右スティック上下(R輪) / 〇で開始<br>
+        キー: <span class="text-slate-200 font-semibold">W/S</span>(L輪) ＋ <span class="text-slate-200 font-semibold">I/K</span> または <span class="text-slate-200 font-semibold">↑/↓</span>(R輪)<br>
+        スマホ横画面: 画面左右の <span class="text-sky-300 font-semibold">L輪 / R輪ボタン</span>（同時押し・上下スライド可）
+      </p>
+    </section>
+
+    <!-- 速度 & デッドゾーン -->
+    <section class="space-y-2 border-t border-slate-700/70 pt-2.5">
+      <div>
+        <div class="flex justify-between text-[11px]">
+          <span class="font-bold text-emerald-300">⚡ 自機速度倍率 (1P)</span>
+          <span id="val-player-speed" class="font-digital text-emerald-300">1.00x</span>
+        </div>
+        <input id="slider-player-speed" type="range" min="0.5" max="1.5" step="0.05" value="1.0" class="w-full" />
+      </div>
+      <div>
+        <div class="flex justify-between text-[11px]">
+          <span class="font-bold text-slate-300">スティック デッドゾーン (1P)</span>
+          <span id="val-deadzone" class="font-digital text-sky-400">0.12</span>
+        </div>
+        <input id="slider-deadzone" type="range" min="0" max="0.4" step="0.01" value="0.12" class="w-full" />
+      </div>
+    </section>
+
+    <!-- 2P 操作設定（2Pローカル対戦時のみ表示） -->
+    <section id="p2-controls-section" class="hidden space-y-2 bg-rose-950/20 border border-rose-500/40 rounded-xl p-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <label class="text-[11px] font-bold text-rose-300 uppercase tracking-wider">2P 操作設定（対向二輪タンク専用）</label>
+        <button id="btn-copy-p1-ctrl" type="button" class="shrink-0 px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[9.5px] font-bold text-slate-200 transition" title="PWM・左右反転・速度倍率・デッドゾーンを1Pと揃える">
+          1Pと揃える
+        </button>
+      </div>
+      <label class="flex items-center justify-between bg-slate-900/70 border border-rose-500/30 rounded-xl px-3 py-2 cursor-pointer">
+        <div>
+          <div class="text-[11px] font-bold text-rose-300">PWM制御（アナログ比例）</div>
+          <div class="text-[9px] text-slate-400">OFF時はデジタル100%出力</div>
+        </div>
+        <input id="chk-pwm-enabled-p2" type="checkbox" class="rounded accent-rose-400 w-4 h-4" />
+      </label>
+      <label class="flex items-center gap-2 text-[11px] text-slate-200 cursor-pointer pt-0.5">
+        <input id="chk-invert-steer-p2" type="checkbox" class="rounded accent-rose-400 w-3.5 h-3.5" />
+        <span>左右反転（ステアリング反転）</span>
+      </label>
+      <div class="space-y-2 pt-1 border-t border-rose-500/25">
+        <div>
+          <div class="flex justify-between text-[11px]">
+            <span class="font-bold text-rose-300">⚡ 自機速度倍率 (2P)</span>
+            <span id="val-player2-speed" class="font-digital text-rose-300">1.00x</span>
+          </div>
+          <input id="slider-player2-speed" type="range" min="0.5" max="1.5" step="0.05" value="1.0" class="w-full slider-p2" />
+        </div>
+        <div>
+          <div class="flex justify-between text-[11px]">
+            <span class="font-bold text-slate-300">スティック デッドゾーン (2P)</span>
+            <span id="val-deadzone-p2" class="font-digital text-rose-400">0.12</span>
+          </div>
+          <input id="slider-deadzone-p2" type="range" min="0" max="0.4" step="0.01" value="0.12" class="w-full slider-p2" />
+        </div>
+      </div>
+      <p id="ctrl-hint-text-p2" class="text-[9.5px] text-slate-400 leading-relaxed"></p>
+    </section>
+
+    <!-- カメラ視点選択 -->
+    <section class="space-y-1.5">
+      <label class="text-[11px] font-bold text-slate-300 uppercase tracking-wider">カメラ視点</label>
+      <div class="grid grid-cols-2 gap-1">
+        <button data-cam="rc" class="cam-btn py-1.5 rounded-lg text-[11px] font-bold border border-sky-400 bg-sky-500/20 text-sky-300">RC視点（操縦者）</button>
+        <button data-cam="side" class="cam-btn py-1.5 rounded-lg text-[11px] font-bold border border-slate-600 bg-slate-800/60 text-slate-300">サイド観戦</button>
+      </div>
+      <div class="space-y-1.5 pt-1.5">
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="font-bold text-sky-300">🔍 カメラズーム (アップ)</span>
+          <div class="flex items-center gap-1.5">
+            <span id="val-camera-zoom" class="font-digital text-sky-300">1.00x</span>
+            <button id="btn-camera-zoom-reset" type="button" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[9.5px] font-semibold text-slate-300 transition">1.0x</button>
+          </div>
+        </div>
+        <input id="slider-camera-zoom" type="range" min="0.5" max="3.0" step="0.05" value="1.0" class="w-full" />
+        <p class="text-[9.5px] text-slate-400">※ ズームはこの設定項目からのみ変更できます</p>
+        <div class="pt-1.5 border-t border-slate-700/60 space-y-1.5">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="font-bold text-sky-300">↕ カメラ角度 (高さ/上下)</span>
+            <div class="flex items-center gap-1.5">
+              <span id="val-camera-elev" class="font-digital text-sky-300">0°</span>
+              <button id="btn-camera-elev-reset" type="button" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[9.5px] font-semibold text-slate-300 transition">0°</button>
+            </div>
+          </div>
+          <input id="slider-camera-elev" type="range" min="-30" max="45" step="1" value="0" class="w-full" />
+          <p class="text-[9px] text-slate-400">低 ← ローアングル / ハイアングル → 高</p>
+        </div>
+        <div class="pt-1 space-y-1.5">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="font-bold text-sky-300">⇅ 画面内の上下位置</span>
+            <div class="flex items-center gap-1.5">
+              <span id="val-camera-pan-y" class="font-digital text-sky-300">0%</span>
+              <button id="btn-camera-pan-y-reset" type="button" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[9.5px] font-semibold text-slate-300 transition">0%</button>
+            </div>
+          </div>
+          <input id="slider-camera-pan-y" type="range" min="-50" max="50" step="5" value="0" class="w-full" />
+          <p class="text-[9px] text-slate-400">下 ← 土俵を画面の下 / 上へ移動 → 上</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3D CAD データ読み込み（1P自機 / 2P・CPU敵機 対応・Fusion色設定・複数ファイル・自動接地補正） -->
+    <section class="space-y-2 border-t border-slate-700/70 pt-2.5">
+      <div class="flex items-center justify-between">
+        <label class="text-[11px] font-bold text-amber-300 uppercase tracking-wider">3D CAD 読込 (1P / 敵機)</label>
+        <button id="btn-reset-cad" class="text-[10px] text-slate-400 hover:text-rose-400 underline">標準に戻す (1P)</button>
+      </div>
+
+      <!-- 対象機体切替タブ -->
+      <div class="grid grid-cols-2 gap-1">
+        <button id="cad-tab-1" class="py-1.5 rounded-lg text-[11px] font-bold border border-sky-400 bg-sky-500/20 text-sky-300 flex items-center justify-center gap-1.5 transition">
+          <span id="cad-tab-dot-1" class="w-2 h-2 rounded-full bg-slate-500"></span>
+          <span>1P 自機</span>
+        </button>
+        <button id="cad-tab-2" class="py-1.5 rounded-lg text-[11px] font-bold border border-slate-600 bg-slate-800/60 text-slate-300 flex items-center justify-center gap-1.5 transition">
+          <span id="cad-tab-dot-2" class="w-2 h-2 rounded-full bg-slate-500"></span>
+          <span>2P / CPU 敵機</span>
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 text-[10px]">
+        <span id="cad-target-note" class="font-semibold text-sky-300">読込対象: 1P 自機</span>
+        <button id="btn-copy-cad" disabled class="px-2 py-0.5 rounded-md border border-slate-600 bg-slate-800/80 text-slate-400 text-[9.5px] font-semibold transition disabled:opacity-45 disabled:cursor-not-allowed">
+          他方へコピー
+        </button>
+      </div>
+
+      <div id="cad-dropzone" class="border-2 border-dashed border-sky-500/50 rounded-xl p-2.5 text-center cursor-pointer hover:border-sky-400 transition bg-slate-900/50">
+        <div class="text-base">📦</div>
+        <div id="cad-dropzone-title" class="text-[11px] font-semibold text-slate-200">1P自機へドラッグ＆ドロップ / 複数選択</div>
+        <div class="text-[9.5px] text-sky-300 font-semibold mt-0.5">推奨: .OBJ + .MTL（テクスチャ同梱可）</div>
+        <div class="text-[9px] text-slate-400">.3MF / .FBX / .GLB / .GLTF / .STL</div>
+        <input id="cad-file-input" type="file" multiple accept=".obj,.mtl,.3mf,.fbx,.glb,.gltf,.stl,.bin,.png,.jpg,.jpeg,.webp" class="hidden" />
+      </div>
+      <div id="cad-filename" class="text-[10px] text-emerald-400 truncate hidden"></div>
+      <div id="cad-color-status" class="text-[9.5px] text-amber-200 bg-slate-900/70 border border-slate-700/70 rounded-lg px-2 py-1 leading-relaxed hidden"></div>
+
+      <!-- Fusion色味・質感再現設定（両機共通） -->
+      <div class="space-y-1.5 bg-slate-900/50 border border-slate-700/60 rounded-xl p-2">
+        <div class="text-[9px] text-slate-400 font-semibold">色味・質感設定（1P / 敵機共通）</div>
+        <label class="flex items-center justify-between text-[10px] text-slate-200 cursor-pointer">
+          <span>CAD色空間補正 (sRGB→Linear)</span>
+          <input id="chk-cad-srgb" type="checkbox" checked class="rounded accent-amber-400 w-3.5 h-3.5" />
+        </label>
+        <label class="flex items-center justify-between text-[10px] text-slate-200 cursor-pointer">
+          <span>両面描画 (裏抜け防止)</span>
+          <input id="chk-cad-doubleside" type="checkbox" checked class="rounded accent-amber-400 w-3.5 h-3.5" />
+        </label>
+        <div>
+          <div class="flex justify-between text-[10px] text-slate-300">
+            <span>環境反射 (金属・光沢)</span>
+            <span id="val-cad-env" class="font-digital text-amber-300">0.90</span>
+          </div>
+          <input id="slider-cad-env" type="range" min="0" max="2.0" step="0.05" value="0.90" class="w-full" />
+        </div>
+      </div>
+
+      <!-- 向き合わせ補助ボタン（選択中スロットに適用） -->
+      <div class="grid grid-cols-2 gap-1">
+        <button id="btn-cad-zup" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-amber-300 transition">Z-up → Y-up (X-90°)</button>
+        <button id="btn-cad-rot-reset" class="py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-slate-300 transition">回転リセット (0°)</button>
+      </div>
+      <div class="grid grid-cols-3 gap-1">
+        <button id="btn-cad-rx90" class="py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-[10px] font-semibold text-slate-200">X +90°</button>
+        <button id="btn-cad-ry90" class="py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-[10px] font-semibold text-slate-200">Y +90°</button>
+        <button id="btn-cad-rz90" class="py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-[10px] font-semibold text-slate-200">Z +90°</button>
+      </div>
+
+      <!-- スケール・回転・高さオフセット（選択中スロットに独立適用） -->
+      <div class="space-y-1.5 pt-1">
+        <div>
+          <div class="flex justify-between text-[10px] text-slate-300">
+            <span>スケール倍率</span>
+            <span id="val-cad-scale" class="font-digital text-amber-300">1.00</span>
+          </div>
+          <input id="slider-cad-scale" type="range" min="0.1" max="3.0" step="0.05" value="1.0" class="w-full" />
+        </div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <div>
+            <div class="text-[9px] text-slate-400 text-center">X(<span id="val-cad-rx">-90</span>°)</div>
+            <input id="slider-cad-rx" type="range" min="-180" max="180" step="15" value="-90" class="w-full" />
+          </div>
+          <div>
+            <div class="text-[9px] text-slate-400 text-center">Y(<span id="val-cad-ry">0</span>°)</div>
+            <input id="slider-cad-ry" type="range" min="-180" max="180" step="15" value="0" class="w-full" />
+          </div>
+          <div>
+            <div class="text-[9px] text-slate-400 text-center">Z(<span id="val-cad-rz">0</span>°)</div>
+            <input id="slider-cad-rz" type="range" min="-180" max="180" step="15" value="0" class="w-full" />
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-[10px] text-slate-300">
+            <span>高さ微調整オフセット</span>
+            <span id="val-cad-yoff" class="font-digital text-amber-300">0 mm</span>
+          </div>
+          <input id="slider-cad-yoff" type="range" min="-50" max="50" step="1" value="0" class="w-full" />
+        </div>
+      </div>
+    </section>
+
+    <!-- 試合操作ボタン -->
+    <div class="mt-auto pt-2 flex gap-2">
+      <button id="btn-start-match" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white font-black text-xs shadow-lg transition">
+        試合開始 / リセット
+      </button>
+    </div>
+  </aside>
+
+  <!-- 右上端：試合演出・カウントダウンバナー（土俵に重ならない位置） -->
+  <div id="banner-overlay" class="fixed pointer-events-none flex justify-end items-start">
+    <div id="banner-text" class="hidden text-right rounded-2xl px-4 py-2.5 sm:px-5 sm:py-3">
+      <div id="banner-main" class="text-3xl sm:text-5xl font-black tracking-widest text-white drop-shadow-[0_4px_14px_rgba(0,0,0,0.95)] leading-tight"></div>
+      <div id="banner-sub" class="text-xs sm:text-sm font-bold text-amber-300 mt-1 drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]"></div>
+    </div>
+  </div>
+
+  <!-- 決着モーダル -->
+  <div id="result-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4">
+    <div class="glass-strong rounded-3xl p-7 max-w-sm w-full text-center border border-slate-500/40 shadow-2xl">
+      <div class="text-xs font-bold tracking-widest text-amber-400 mb-1">MATCH FINISHED</div>
+      <h3 id="result-title" class="text-3xl font-black text-white mb-2">PLAYER 1 勝利！</h3>
+      <p id="result-score" class="font-digital text-xl text-slate-200 mb-6">2 - 0</p>
+      <div class="flex gap-3">
+        <button id="btn-rematch" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-black text-sm shadow-lg transition">
+          リマッチ (〇 / Enter)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 下部アクション：試合開始・ペアリングボタン -->
+  <footer class="fixed bottom-3 left-3 right-3 z-20 flex flex-col sm:flex-row items-center justify-center gap-2 pointer-events-none">
+    <div id="hud-center-actions" class="flex flex-col items-center gap-1 pointer-events-auto">
+      <button id="btn-hud-start" class="glass hover:bg-sky-600/80 px-5 py-2.5 rounded-2xl text-xs font-black text-white tracking-wider transition border border-sky-400/50 shadow-lg">
+        ▶ 試合開始 (3秒タイマー / 〇 / Enter)
+      </button>
+      <button id="btn-hud-pairing" type="button" class="hidden glass hover:bg-slate-700/90 px-3 py-1 rounded-xl text-[10px] font-bold text-amber-300 border border-amber-400/40 transition">
+        🎮 ペアリング設定
+      </button>
+    </div>
+  </footer>
+
+  <!-- スマホ横画面用 対向二輪タンク押しボタン操作（マルチタッチ・スライド対応） -->
+  <div id="touch-controls" aria-label="タッチ操作ボタン">
+    <!-- 左：L輪（左モーター） -->
+    <div id="touch-pad-l" class="touch-pad" data-side="L">
+      <div class="touch-pad-label">L輪</div>
+      <div class="touch-btn touch-btn-fwd" data-side="L" data-dir="1">
+        <span class="touch-arrow">▲</span>
+        <span class="touch-sub">前進</span>
+      </div>
+      <div class="touch-btn touch-btn-rev" data-side="L" data-dir="-1">
+        <span class="touch-arrow">▼</span>
+        <span class="touch-sub">後退</span>
+      </div>
+    </div>
+
+    <!-- 右：R輪（右モーター） -->
+    <div id="touch-pad-r" class="touch-pad" data-side="R">
+      <div class="touch-pad-label">R輪</div>
+      <div class="touch-btn touch-btn-fwd" data-side="R" data-dir="1">
+        <span class="touch-arrow">▲</span>
+        <span class="touch-sub">前進</span>
+      </div>
+      <div class="touch-btn touch-btn-rev" data-side="R" data-dir="-1">
+        <span class="touch-arrow">▼</span>
+        <span class="touch-sub">後退</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1. 全日本ロボット相撲大会（3kgクラス・ラジコン型）公式規格定数
+     *    1.0 Three.js 単位 = 1.0 m
+     *************************************************************************/
+    const DOHYO_RADIUS = 0.77;         // 直径 1.54m (半径 0.77m)
+    const DOHYO_HEIGHT = 0.05;         // 高さ 0.05m (5cm)
+    const WHITE_LINE_WIDTH = 0.05;     // 白線幅 0.05m (白線上は土俵内)
+    const SHIKIRI_OFFSET = 0.10;       // 仕切り線位置（中央から手前・奥に±0.10m）
+    const SHIKIRI_WIDTH = 0.02;        // 仕切り線幅 0.02m
+    const SHIKIRI_LENGTH = 0.20;       // 仕切り線長さ 0.20m
+    const ARENA_MAT_SIZE = 3.60;       // 余地 3.6m × 3.6m 正方形エリア
+
+    const ROBOT_WIDTH = 0.20;          // 規格幅 0.20m
+    const ROBOT_LENGTH = 0.20;         // 規格奥行 0.20m
+    const ROBOT_HALF_W = ROBOT_WIDTH * 0.5;
+    const ROBOT_HALF_L = ROBOT_LENGTH * 0.5;
+    const ROBOT_MASS = 3.0;            // 重量 3.0kg
+    const WHEEL_BASE = 0.17;           // 対向二輪トレッド幅 0.17m
+    const MAX_WHEEL_SPEED = 3.445;     // 最高タイヤ周速 (m/s) 旧2.65 × 1.3 を基準1.00x化
+    const BASE_DOWNFORCE_N = 120.0;    // 基準ネオジム磁石ダウンフォース (120N ≒ 12kgf)
+    const SUBSTEPS = 6;                // 1フレームあたり6サブステップ物理演算
+    const MATCH_DURATION = 180;        // 試合時間 3分間 (180秒)
+    const FLYING_INPUT_THRESHOLD = 0.22; // フライング検知閾値（デッドゾーン適用後）
+
+    const CPU_SAFE_R = 0.56;           // CPU経路計画の安全内側半径 (m)
+    const MAX_PATH_WAYPOINTS = 4;
+
+    const WHITE_1PX_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+
+    const state = {
+      phase: 'ready',                  // 'ready' | 'countdown' | 'playing' | 'roundEnd' | 'matchEnd'
+      matchMode: 'cpu-normal',         // 'cpu-easy' | 'cpu-normal' | 'cpu-hard' | 'pvp' | 'practice'
+      showCpuPath: true,               // CPU経路＆遅延認識リングの3Dデバッグ表示
+      pwmEnabled: false,               // true: アナログ比例PWM / false: デジタルON/OFF(100%)
+      pwmEnabledP2: false,             // 2P PWM制御（true: アナログ比例 / false: デジタル100%）
+      playerSpeedScale: 1.0,           // 1P速度倍率 (0.5 ～ 1.5)
+      player2SpeedScale: 1.0,          // 2P速度倍率 (0.5 ～ 1.5)
+      cpuSpeedScale: 1.0,              // CPU速度倍率 (0.50 ～ 1.50, 毎試合ランダム・試合中一定)
+      invertSteer: false,
+      invertSteerP2: false,            // 2P 左右反転
+      touchMode: 'auto',               // 'auto' | 'on' | 'off'
+      touchActive: false,              // 現在タッチボタンを表示中か
+      pairingP1: 'auto',               // 'auto' | 'pad:<index>' | 'kb-full' | 'kb-left' | 'kb-right'
+      pairingP2: 'auto',               // 'auto' | 'pad:<index>' | 'kb-full' | 'kb-left' | 'kb-right'
+      pairingListenTarget: null,       // null | 1 | 2（入力待ちペアリング対象）
+      cameraMode: 'rc',                // 'rc' | 'side'
+      cameraZoom: 1.0,                 // 0.5x(引き) ～ 3.0x(アップ)
+      cameraElevOffset: 0,             // カメラ角度(高さ)オフセット (-30° ～ +45°)
+      cameraPanY: 0,                   // 画面内の上下位置シフト (-50% ～ +50%)
+      deadzone: 0.12,
+      deadzoneP2: 0.12,
+      audioEnabled: true,
+      round: 1,
+      scoreP1: 0,
+      scoreP2: 0,
+      isOvertime: false,
+      timer: MATCH_DURATION,
+      roundEndTimer: 0,
+      countdownTimer: 0,
+      countdownStep: 0,
+      flyingCountP1: 0,
+      flyingCountP2: 0,
+      flyingArmedP1: false,
+      flyingArmedP2: false,
+      pendingRestart: false,
+      practiceRespawnTimer: 0,
+      panelOpen: true,
+      cadSrgbFix: true,
+      cadDoubleSide: true,
+      cadEnvIntensity: 0.90,
+      lastCollisionSound: 0,
+      screenShake: 0
+    };
+
+    const keys = {};
+    const prevCirclePressed = new Map();
+    let lastPadSignature = '';
+    let pairingBaselineButtons = new Map();
+    let pairingBaselineAxes = new Map();
+    let scene, camera, renderer, studioEnvMap = null;
+    let robot1, robot2;
+    let sparkSystem;
+    const sparks = [];
+    let audioCtx = null;
+    let motorOsc1 = null, motorGain1 = null;
+    let motorOsc2 = null, motorGain2 = null;
+
+    // CPU 3D経路オーバーレイ参照
+    let cpuPathGroup = null;
+    let cpuPathLine = null;
+    let cpuWaypointMeshes = [];
+    let cpuPerceivedRing = null;
+
+    // 1P / 2P・CPU 独立CADスロット管理
+    function createEmptyCadSlot() {
+      return {
+        mesh: null,
+        rawMaxDim: 1.0,
+        scale: 1.0,
+        rot: { x: -90, y: 0, z: 0 },
+        yOffsetMm: 0,
+        blobUrls: [],
+        format: '',
+        filename: '',
+        lastObjText: null,
+        lastObjName: '',
+        lastObjExtraMap: new Map(),
+        lastMtlFile: null,
+        lastFiles: [],
+        missingAssets: [],
+        lastExtraNote: '',
+        loadToken: 0
+      };
+    }
+
+    const cadSlots = {
+      1: createEmptyCadSlot(),
+      2: createEmptyCadSlot()
+    };
+    let activeCadSlot = 1;
+
+    // sRGBEncoding 有効時に16進カラーを線形空間へ変換（色白飛び防止）
+    function srgbHex(hex) {
+      return new THREE.Color(hex).convertSRGBToLinear();
+    }
+
+    /*************************************************************************
+     * 2. Web Audio API サウンドエンジン
+     *************************************************************************/
+    function initAudio() {
+      if (audioCtx) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        return;
+      }
+      try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContext();
+
+        motorOsc1 = audioCtx.createOscillator();
+        motorGain1 = audioCtx.createGain();
+        motorOsc1.type = 'sawtooth';
+        motorOsc1.frequency.value = 65;
+        motorGain1.gain.value = 0;
+        const filter1 = audioCtx.createBiquadFilter();
+        filter1.type = 'lowpass';
+        filter1.frequency.value = 420;
+        motorOsc1.connect(filter1);
+        filter1.connect(motorGain1);
+        motorGain1.connect(audioCtx.destination);
+        motorOsc1.start();
+
+        motorOsc2 = audioCtx.createOscillator();
+        motorGain2 = audioCtx.createGain();
+        motorOsc2.type = 'triangle';
+        motorOsc2.frequency.value = 65;
+        motorGain2.gain.value = 0;
+        const filter2 = audioCtx.createBiquadFilter();
+        filter2.type = 'lowpass';
+        filter2.frequency.value = 340;
+        motorOsc2.connect(filter2);
+        filter2.connect(motorGain2);
+        motorGain2.connect(audioCtx.destination);
+        motorOsc2.start();
+      } catch (e) {
+        console.warn('Web Audio API 非対応:', e);
+      }
+    }
+
+    function playTone(freq, duration, type = 'sine', volume = 0.15, slideFreq = null) {
+      if (!state.audioEnabled || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideFreq) osc.frequency.exponentialRampToValueAtTime(slideFreq, now + duration);
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    function playCollisionSound(intensity) {
+      if (!state.audioEnabled || !audioCtx) return;
+      const now = performance.now();
+      if (now - state.lastCollisionSound < 70) return;
+      state.lastCollisionSound = now;
+
+      const vol = Math.min(0.45, Math.max(0.06, intensity * 0.22));
+      playTone(140 + Math.random() * 90, 0.14, 'square', vol * 0.5, 45);
+      playTone(1350 + Math.random() * 550, 0.16, 'triangle', vol * 0.42, 720);
+    }
+
+    function playScoopSound() {
+      if (!state.audioEnabled || !audioCtx) return;
+      const now = performance.now();
+      if (now - state.lastCollisionSound < 60) return;
+      state.lastCollisionSound = now;
+
+      playTone(190, 0.22, 'sawtooth', 0.34, 52);
+      playTone(1950 + Math.random() * 450, 0.24, 'triangle', 0.32, 920);
+      setTimeout(() => playTone(2600, 0.14, 'sine', 0.18, 1300), 25);
+    }
+
+    function playStartSignal(isGo) {
+      if (isGo) {
+        playTone(1320, 0.48, 'sine', 0.22);
+        playTone(1760, 0.45, 'triangle', 0.10);
+      } else {
+        playTone(880, 0.12, 'sine', 0.18);
+      }
+    }
+
+    function playFoulSound() {
+      playTone(220, 0.14, 'sawtooth', 0.20, 190);
+      setTimeout(() => playTone(185, 0.34, 'sawtooth', 0.22, 140), 150);
+    }
+
+    function playRingOutSound() {
+      playTone(520, 0.18, 'square', 0.16, 220);
+      setTimeout(() => playTone(320, 0.45, 'sawtooth', 0.15, 110), 140);
+    }
+
+    function updateMotorSound(r1, r2) {
+      if (!audioCtx || !motorGain1 || !motorGain2) return;
+      const now = audioCtx.currentTime;
+      if (!state.audioEnabled || state.phase !== 'playing') {
+        motorGain1.gain.setTargetAtTime(0, now, 0.05);
+        motorGain2.gain.setTargetAtTime(0, now, 0.05);
+        return;
+      }
+      const p1Load = (Math.abs(r1.inputL) + Math.abs(r1.inputR)) * 0.5;
+      motorOsc1.frequency.setTargetAtTime(75 + p1Load * 260, now, 0.035);
+      motorGain1.gain.setTargetAtTime(p1Load * 0.042, now, 0.035);
+
+      if (state.matchMode === 'practice') {
+        motorGain2.gain.setTargetAtTime(0, now, 0.05);
+      } else {
+        const p2Load = (Math.abs(r2.inputL) + Math.abs(r2.inputR)) * 0.5;
+        motorOsc2.frequency.setTargetAtTime(70 + p2Load * 220, now, 0.035);
+        motorGain2.gain.setTargetAtTime(p2Load * 0.028, now, 0.035);
+      }
+    }
+
+    /*************************************************************************
+     * 3. Three.js シーン & スタジオ環境マップ & 公式土俵・CPU経路オーバーレイ
+     *************************************************************************/
+    function buildStudioEnvMap() {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envScene = new THREE.Scene();
+      envScene.background = srgbHex(0x1f2937);
+
+      const topPanel = new THREE.Mesh(
+        new THREE.PlaneGeometry(8, 8),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.2, 2.3), side: THREE.DoubleSide })
+      );
+      topPanel.position.set(0, 4, 0);
+      topPanel.rotation.x = Math.PI / 2;
+      envScene.add(topPanel);
+
+      const leftPanel = new THREE.Mesh(
+        new THREE.PlaneGeometry(6, 3.2),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(1.0, 1.35, 1.75), side: THREE.DoubleSide })
+      );
+      leftPanel.position.set(-4.5, 1.4, 0);
+      leftPanel.rotation.y = Math.PI / 2;
+      envScene.add(leftPanel);
+
+      const rightPanel = new THREE.Mesh(
+        new THREE.PlaneGeometry(6, 3.2),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(1.65, 1.15, 1.15), side: THREE.DoubleSide })
+      );
+      rightPanel.position.set(4.5, 1.4, 0);
+      rightPanel.rotation.y = -Math.PI / 2;
+      envScene.add(rightPanel);
+
+      const frontPanel = new THREE.Mesh(
+        new THREE.PlaneGeometry(6, 2.6),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 1.3, 1.35), side: THREE.DoubleSide })
+      );
+      frontPanel.position.set(0, 1.5, 4.5);
+      frontPanel.rotation.y = Math.PI;
+      envScene.add(frontPanel);
+
+      const floorPanel = new THREE.Mesh(
+        new THREE.PlaneGeometry(12, 12),
+        new THREE.MeshBasicMaterial({ color: srgbHex(0x111827), side: THREE.DoubleSide })
+      );
+      floorPanel.position.set(0, -3.5, 0);
+      floorPanel.rotation.x = -Math.PI / 2;
+      envScene.add(floorPanel);
+
+      const envRT = pmrem.fromScene(envScene, 0.04);
+      pmrem.dispose();
+      return envRT.texture;
+    }
+
+    function initThree() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = srgbHex(0x090d16);
+      scene.fog = new THREE.FogExp2(srgbHex(0x090d16).getHex(), 0.095);
+
+      // デフォルト：実際の操縦者RC視点（手前1P側から土俵全体を見下ろす）
+      camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.02, 45);
+      camera.position.set(0, 1.55, 1.75);
+      camera.lookAt(0, 0, -0.05);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.10;
+      container.appendChild(renderer.domElement);
+
+      // 金属・光沢系CADが暗くならないようプロシージャル環境マップを設定
+      studioEnvMap = buildStudioEnvMap();
+      scene.environment = studioEnvMap;
+
+      // 競技会場スタジオライティング
+      const ambient = new THREE.AmbientLight(0xcbd5e1, 0.55);
+      scene.add(ambient);
+
+      const mainSpot = new THREE.SpotLight(0xffffff, 2.2, 14, Math.PI / 3.8, 0.42, 1.05);
+      mainSpot.position.set(0.5, 4.0, 1.3);
+      mainSpot.castShadow = true;
+      mainSpot.shadow.mapSize.set(2048, 2048);
+      mainSpot.shadow.bias = -0.0004;
+      scene.add(mainSpot);
+
+      const rimBlue = new THREE.DirectionalLight(0x38bdf8, 0.75);
+      rimBlue.position.set(-2.6, 1.9, -1.8);
+      scene.add(rimBlue);
+
+      const rimRed = new THREE.DirectionalLight(0xfb7185, 0.65);
+      rimRed.position.set(2.6, 1.8, -1.8);
+      scene.add(rimRed);
+
+      buildOfficialArenaAndDohyo();
+      buildRobots();
+      initCpuPathOverlay();
+      initSparkSystem();
+
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    function createDohyoTexture() {
+      const size = 1024;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const cx = size / 2;
+      const cy = size / 2;
+      const r = size / 2;
+
+      ctx.fillStyle = '#17191f';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 6500; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const v = 20 + Math.floor(Math.random() * 14);
+        ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
+        ctx.fillRect(x, y, 2, 2);
+      }
+
+      const ringWidthPx = (WHITE_LINE_WIDTH / DOHYO_RADIUS) * r;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - ringWidthPx / 2, 0, Math.PI * 2);
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = ringWidthPx;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fill();
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    function createArenaMatTexture() {
+      const size = 1024;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(0, 0, size, size);
+
+      const gradBack = ctx.createLinearGradient(0, 0, 0, size * 0.5);
+      gradBack.addColorStop(0, 'rgba(244, 63, 94, 0.28)');
+      gradBack.addColorStop(1, 'rgba(244, 63, 94, 0.03)');
+      ctx.fillStyle = gradBack;
+      ctx.fillRect(0, 0, size, size * 0.5);
+
+      const gradFront = ctx.createLinearGradient(0, size * 0.5, 0, size);
+      gradFront.addColorStop(0, 'rgba(14, 165, 233, 0.03)');
+      gradFront.addColorStop(1, 'rgba(14, 165, 233, 0.28)');
+      ctx.fillStyle = gradFront;
+      ctx.fillRect(0, size * 0.5, size, size * 0.5);
+
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      ctx.lineWidth = 2;
+      const step = size / 12;
+      for (let i = 0; i <= 12; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * step, 0);
+        ctx.lineTo(i * step, size);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, i * step);
+        ctx.lineTo(size, i * step);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.45)';
+      ctx.lineWidth = 14;
+      ctx.strokeRect(7, 7, size - 14, size - 14);
+
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.65)';
+      ctx.fillRect(14, 14, size - 28, 20);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.65)';
+      ctx.fillRect(14, size - 34, size - 28, 20);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    function buildOfficialArenaAndDohyo() {
+      const hallFloor = new THREE.Mesh(
+        new THREE.PlaneGeometry(24, 24),
+        new THREE.MeshStandardMaterial({ color: srgbHex(0x0a0f1a), roughness: 0.85, metalness: 0.1 })
+      );
+      hallFloor.rotation.x = -Math.PI / 2;
+      hallFloor.position.y = -DOHYO_HEIGHT - 0.004;
+      hallFloor.receiveShadow = true;
+      scene.add(hallFloor);
+
+      const matGeo = new THREE.PlaneGeometry(ARENA_MAT_SIZE, ARENA_MAT_SIZE);
+      const matMat = new THREE.MeshStandardMaterial({
+        map: createArenaMatTexture(), roughness: 0.72, metalness: 0.12
+      });
+      const arenaMat = new THREE.Mesh(matGeo, matMat);
+      arenaMat.rotation.x = -Math.PI / 2;
+      arenaMat.position.y = -DOHYO_HEIGHT;
+      arenaMat.receiveShadow = true;
+      scene.add(arenaMat);
+
+      const sideMat = new THREE.MeshStandardMaterial({
+        color: srgbHex(0x1e222b), roughness: 0.45, metalness: 0.7
+      });
+      const topMat = new THREE.MeshStandardMaterial({
+        map: createDohyoTexture(), roughness: 0.66, metalness: 0.35
+      });
+      const bottomMat = new THREE.MeshStandardMaterial({ color: srgbHex(0x111318) });
+
+      const dohyoGeo = new THREE.CylinderGeometry(DOHYO_RADIUS, DOHYO_RADIUS + 0.008, DOHYO_HEIGHT, 96);
+      const dohyo = new THREE.Mesh(dohyoGeo, [sideMat, topMat, bottomMat]);
+      dohyo.position.y = -DOHYO_HEIGHT / 2;
+      dohyo.receiveShadow = true;
+      dohyo.castShadow = true;
+      scene.add(dohyo);
+
+      // 仕切り線（UVズレを完全に防ぐため独立3DメッシュでX軸に平行＝画面水平に配置）
+      const shikiriGeo = new THREE.BoxGeometry(SHIKIRI_LENGTH, 0.002, SHIKIRI_WIDTH);
+      const shikiriMat = new THREE.MeshStandardMaterial({
+        color: srgbHex(0x8b4513), roughness: 0.75, metalness: 0.1
+      });
+      const shikiriFront = new THREE.Mesh(shikiriGeo, shikiriMat);
+      shikiriFront.position.set(0, 0.001, SHIKIRI_OFFSET);
+      shikiriFront.receiveShadow = true;
+      scene.add(shikiriFront);
+
+      const shikiriBack = new THREE.Mesh(shikiriGeo, shikiriMat);
+      shikiriBack.position.set(0, 0.001, -SHIKIRI_OFFSET);
+      shikiriBack.receiveShadow = true;
+      scene.add(shikiriBack);
+
+      // 会場の柱（奥行き演出）
+      const pillarGeo = new THREE.CylinderGeometry(0.12, 0.12, 4.8, 16);
+      const pillarMat = new THREE.MeshStandardMaterial({ color: srgbHex(0x111827), roughness: 0.6, metalness: 0.4 });
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2 + Math.PI / 6;
+        const p = new THREE.Mesh(pillarGeo, pillarMat);
+        p.position.set(Math.cos(ang) * 4.5, 2.2, Math.sin(ang) * 4.5);
+        scene.add(p);
+      }
+    }
+
+    function initCpuPathOverlay() {
+      cpuPathGroup = new THREE.Group();
+
+      const maxPoints = MAX_PATH_WAYPOINTS + 1;
+      const lineGeo = new THREE.BufferGeometry();
+      const positions = new Float32Array(maxPoints * 3);
+      lineGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      lineGeo.setDrawRange(0, 0);
+      const lineMat = new THREE.LineBasicMaterial({
+        color: srgbHex(0xfb7185),
+        transparent: true,
+        opacity: 0.92
+      });
+      cpuPathLine = new THREE.Line(lineGeo, lineMat);
+      cpuPathLine.frustumCulled = false;
+      cpuPathGroup.add(cpuPathLine);
+
+      const wpGeo = new THREE.SphereGeometry(0.018, 12, 12);
+      for (let i = 0; i < MAX_PATH_WAYPOINTS; i++) {
+        const wpMat = new THREE.MeshBasicMaterial({
+          color: srgbHex(i === 0 ? 0xfbbf24 : 0xfb7185),
+          transparent: true,
+          opacity: 0.9
+        });
+        const sphere = new THREE.Mesh(wpGeo, wpMat);
+        sphere.visible = false;
+        cpuPathGroup.add(sphere);
+        cpuWaypointMeshes.push(sphere);
+      }
+
+      const ringGeo = new THREE.RingGeometry(0.115, 0.132, 32);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: srgbHex(0xfbbf24),
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.65
+      });
+      cpuPerceivedRing = new THREE.Mesh(ringGeo, ringMat);
+      cpuPerceivedRing.rotation.x = -Math.PI / 2;
+      cpuPerceivedRing.position.y = 0.006;
+      cpuPerceivedRing.visible = false;
+      cpuPathGroup.add(cpuPerceivedRing);
+
+      cpuPathGroup.visible = false;
+      scene.add(cpuPathGroup);
+    }
+
+    function updateCpuPathOverlay() {
+      if (!cpuPathGroup) return;
+      const isCpuMode = state.matchMode.startsWith('cpu-');
+      const shouldShow = state.showCpuPath && isCpuMode && state.phase === 'playing' && !robot2.isOut;
+      cpuPathGroup.visible = shouldShow;
+      if (!shouldShow) return;
+
+      if (cpuAI.perceivedTarget) {
+        cpuPerceivedRing.visible = true;
+        cpuPerceivedRing.position.set(cpuAI.perceivedTarget.x, 0.006, cpuAI.perceivedTarget.z);
+      } else {
+        cpuPerceivedRing.visible = false;
+      }
+
+      const posAttr = cpuPathLine.geometry.attributes.position;
+      let count = 0;
+      posAttr.setXYZ(count++, robot2.pos.x, 0.009, robot2.pos.z);
+
+      for (let i = 0; i < MAX_PATH_WAYPOINTS; i++) {
+        const wpIdx = cpuAI.wpIndex + i;
+        const sphere = cpuWaypointMeshes[i];
+        if (wpIdx < cpuAI.waypoints.length && count <= MAX_PATH_WAYPOINTS) {
+          const wp = cpuAI.waypoints[wpIdx];
+          posAttr.setXYZ(count++, wp.x, 0.009, wp.z);
+          sphere.position.set(wp.x, 0.018, wp.z);
+          sphere.visible = true;
+          sphere.material.color.copy(srgbHex(i === 0 ? 0xfbbf24 : 0xfb7185));
+          sphere.scale.setScalar(i === 0 ? 1.2 : 0.85);
+        } else {
+          sphere.visible = false;
+        }
+      }
+
+      posAttr.needsUpdate = true;
+      cpuPathLine.geometry.setDrawRange(0, count);
+      cpuPathLine.material.color.copy(srgbHex(
+        cpuAI.planName === 'edgeRecovery' ? 0xfbbf24 :
+        cpuAI.planName === 'pushCharge' ? 0xf43f5e :
+        0xfb7185
+      ));
+    }
+
+    /*************************************************************************
+     * 4. 競技用ロボット3Dモデル（低重心・鋭角金属スクープウェッジ装備）
+     *************************************************************************/
+    function createCompetitionRobotMesh(primaryColor, accentColor, isEnemy) {
+      const group = new THREE.Group();
+
+      const chassisMat = new THREE.MeshStandardMaterial({
+        color: srgbHex(isEnemy ? 0x14161c : 0x1a202c), roughness: 0.35, metalness: 0.82
+      });
+      const armorMat = new THREE.MeshStandardMaterial({
+        color: srgbHex(primaryColor), roughness: 0.25, metalness: 0.72
+      });
+      const bladeMat = new THREE.MeshStandardMaterial({
+        color: srgbHex(0xe2e8f0), roughness: 0.18, metalness: 0.95
+      });
+      const tireMat = new THREE.MeshStandardMaterial({
+        color: srgbHex(0x090a0d), roughness: 0.94, metalness: 0.05
+      });
+      const magnetMat = new THREE.MeshStandardMaterial({
+        color: srgbHex(0x94a3b8), roughness: 0.2, metalness: 0.95
+      });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.156, 0.038, 0.138), chassisMat);
+      body.position.set(0, 0.025, -0.022);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      group.add(body);
+
+      const topPlate = new THREE.Mesh(new THREE.BoxGeometry(0.148, 0.008, 0.108), armorMat);
+      topPlate.position.set(0, 0.047, -0.024);
+      topPlate.castShadow = true;
+      group.add(topPlate);
+
+      const wedgeShape = new THREE.Shape();
+      wedgeShape.moveTo(0, 0.001);
+      wedgeShape.lineTo(0.095, 0.001);
+      wedgeShape.lineTo(0.095, 0.046);
+      wedgeShape.lineTo(0.062, 0.046);
+      wedgeShape.lineTo(0, 0.005);
+      wedgeShape.closePath();
+
+      const wedgeGeo = new THREE.ExtrudeGeometry(wedgeShape, {
+        depth: 0.194,
+        bevelEnabled: true,
+        bevelThickness: 0.0015,
+        bevelSize: 0.0015,
+        bevelSegments: 2
+      });
+      wedgeGeo.center();
+      const wedge = new THREE.Mesh(wedgeGeo, bladeMat);
+      wedge.rotation.y = -Math.PI / 2;
+      wedge.position.set(0, 0.023, 0.053);
+      wedge.castShadow = true;
+      wedge.receiveShadow = true;
+      group.add(wedge);
+
+      const sideGuardGeo = new THREE.BoxGeometry(0.008, 0.028, 0.125);
+      const sgL = new THREE.Mesh(sideGuardGeo, armorMat);
+      sgL.position.set(0.096, 0.02, -0.015);
+      group.add(sgL);
+      const sgR = new THREE.Mesh(sideGuardGeo, armorMat);
+      sgR.position.set(-0.096, 0.02, -0.015);
+      group.add(sgR);
+
+      const edgeLine = new THREE.Mesh(
+        new THREE.BoxGeometry(0.192, 0.004, 0.007),
+        new THREE.MeshBasicMaterial({ color: srgbHex(accentColor) })
+      );
+      edgeLine.position.set(0, 0.045, 0.024);
+      group.add(edgeLine);
+
+      const wheelGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.022, 24);
+      const leftWheel = new THREE.Mesh(wheelGeo, tireMat);
+      leftWheel.rotation.z = Math.PI / 2;
+      leftWheel.position.set(WHEEL_BASE / 2, 0.024, -0.015);
+      leftWheel.castShadow = true;
+      leftWheel.name = 'wheelL';
+      group.add(leftWheel);
+
+      const rightWheel = new THREE.Mesh(wheelGeo, tireMat);
+      rightWheel.rotation.z = Math.PI / 2;
+      rightWheel.position.set(-WHEEL_BASE / 2, 0.024, -0.015);
+      rightWheel.castShadow = true;
+      rightWheel.name = 'wheelR';
+      group.add(rightWheel);
+
+      const hubGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.025, 12);
+      const hubL = new THREE.Mesh(hubGeo, armorMat);
+      hubL.rotation.z = Math.PI / 2;
+      hubL.position.copy(leftWheel.position);
+      group.add(hubL);
+
+      const hubR = new THREE.Mesh(hubGeo, armorMat);
+      hubR.rotation.z = Math.PI / 2;
+      hubR.position.copy(rightWheel.position);
+      group.add(hubR);
+
+      const magBlock = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.004, 0.09), magnetMat);
+      magBlock.position.set(0, 0.004, -0.01);
+      group.add(magBlock);
+
+      const backLed = new THREE.Mesh(
+        new THREE.BoxGeometry(0.06, 0.008, 0.008),
+        new THREE.MeshBasicMaterial({ color: srgbHex(accentColor) })
+      );
+      backLed.position.set(0, 0.039, -0.092);
+      group.add(backLed);
+
+      return group;
+    }
+
+    function createRobotState(id, primaryColor, accentColor, isEnemy) {
+      const root = new THREE.Group();
+      const defaultMesh = createCompetitionRobotMesh(primaryColor, accentColor, isEnemy);
+      defaultMesh.name = 'defaultMesh';
+      root.add(defaultMesh);
+      scene.add(root);
+
+      return {
+        id,
+        mesh: root,
+        defaultMesh,
+        customMesh: null,
+        pos: new THREE.Vector3(),
+        extVel: new THREE.Vector3(),
+        extAngVel: 0,
+        vel: new THREE.Vector3(),
+        yaw: 0,
+        angVel: 0,
+        mass: ROBOT_MASS,
+        inputL: 0,
+        inputR: 0,
+        liftHeight: 0,
+        liftVel: 0,
+        pitchAngle: 0,
+        rollAngle: 0,
+        dfRatio: 1.0,
+        scoopedTimer: 0,
+        scoopCooldown: 0,
+        isOut: false,
+        outFallVel: 0,
+        tiltX: 0,
+        tiltZ: 0
+      };
+    }
+
+    function buildRobots() {
+      robot1 = createRobotState(1, 0x0284c7, 0x38bdf8, false);
+      robot2 = createRobotState(2, 0xe11d48, 0xfb7185, true);
+      resetRobotPositions();
+    }
+
+    function resetRobotPositions() {
+      robot1.pos.set(0, 0, 0.22);
+      robot1.extVel.set(0, 0, 0);
+      robot1.extAngVel = 0;
+      robot1.vel.set(0, 0, 0);
+      robot1.yaw = Math.PI;
+      robot1.angVel = 0;
+      robot1.inputL = 0;
+      robot1.inputR = 0;
+      robot1.liftHeight = 0;
+      robot1.liftVel = 0;
+      robot1.pitchAngle = 0;
+      robot1.rollAngle = 0;
+      robot1.dfRatio = 1.0;
+      robot1.scoopedTimer = 0;
+      robot1.scoopCooldown = 0;
+      robot1.isOut = false;
+      robot1.outFallVel = 0;
+      robot1.tiltX = 0;
+      robot1.tiltZ = 0;
+
+      robot2.pos.set(0, 0, -0.22);
+      robot2.extVel.set(0, 0, 0);
+      robot2.extAngVel = 0;
+      robot2.vel.set(0, 0, 0);
+      robot2.yaw = 0;
+      robot2.angVel = 0;
+      robot2.inputL = 0;
+      robot2.inputR = 0;
+      robot2.liftHeight = 0;
+      robot2.liftVel = 0;
+      robot2.pitchAngle = 0;
+      robot2.rollAngle = 0;
+      robot2.dfRatio = 1.0;
+      robot2.scoopedTimer = 0;
+      robot2.scoopCooldown = 0;
+      robot2.isOut = false;
+      robot2.outFallVel = 0;
+      robot2.tiltX = 0;
+      robot2.tiltZ = 0;
+
+      resetCpuAI();
+      robot2.mesh.visible = (state.matchMode !== 'practice');
+      syncRobotMeshes();
+      updateCpuPathOverlay();
+    }
+
+    function syncRobotMeshes() {
+      [robot1, robot2].forEach(r => {
+        r.mesh.position.set(r.pos.x, r.pos.y + r.liftHeight, r.pos.z);
+        if (r.isOut) {
+          r.mesh.rotation.set(r.tiltX, r.yaw, r.tiltZ, 'YXZ');
+        } else {
+          r.mesh.rotation.set(r.pitchAngle, r.yaw, r.rollAngle, 'YXZ');
+        }
+      });
+    }
+
+    /*************************************************************************
+     * 5. 衝突時の火花パーティクルシステム
+     *************************************************************************/
+    const MAX_SPARKS = 180;
+    let sparkPositions = null;
+
+    function initSparkSystem() {
+      const geo = new THREE.BufferGeometry();
+      sparkPositions = new Float32Array(MAX_SPARKS * 3);
+      for (let i = 0; i < MAX_SPARKS * 3; i++) sparkPositions[i] = 9999;
+      geo.setAttribute('position', new THREE.BufferAttribute(sparkPositions, 3));
+
+      const mat = new THREE.PointsMaterial({
+        color: srgbHex(0xfbbf24),
+        size: 0.022,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      sparkSystem = new THREE.Points(geo, mat);
+      sparkSystem.frustumCulled = false;
+      scene.add(sparkSystem);
+    }
+
+    function spawnSparks(origin, count) {
+      for (let i = 0; i < count; i++) {
+        if (sparks.length >= MAX_SPARKS) sparks.shift();
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 0.7 + Math.random() * 2.2;
+        sparks.push({
+          x: origin.x,
+          y: origin.y,
+          z: origin.z,
+          vx: Math.cos(angle) * speed,
+          vy: 0.6 + Math.random() * 1.8,
+          vz: Math.sin(angle) * speed,
+          life: 0.22 + Math.random() * 0.28
+        });
+      }
+    }
+
+    function updateSparks(dt) {
+      if (!sparkSystem || !sparkPositions) return;
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const p = sparks[i];
+        p.life -= dt;
+        if (p.life <= 0) {
+          sparks.splice(i, 1);
+          continue;
+        }
+        p.vy -= 9.8 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        if (p.y < 0.004) {
+          p.y = 0.004;
+          p.vy *= -0.35;
+        }
+      }
+      for (let i = 0; i < MAX_SPARKS; i++) {
+        if (i < sparks.length) {
+          sparkPositions[i * 3] = sparks[i].x;
+          sparkPositions[i * 3 + 1] = sparks[i].y;
+          sparkPositions[i * 3 + 2] = sparks[i].z;
+        } else {
+          sparkPositions[i * 3] = 9999;
+          sparkPositions[i * 3 + 1] = 9999;
+          sparkPositions[i * 3 + 2] = 9999;
+        }
+      }
+      sparkSystem.geometry.attributes.position.needsUpdate = true;
+    }
+
+    /*************************************************************************
+     * 6. 入力処理 & 土俵全体経路計画CPU AI（首振りゼロ・100%デジタル・大きめの反応ラグ）
+     *************************************************************************/
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function wrapAngle(a) {
+      while (a > Math.PI) a -= Math.PI * 2;
+      while (a < -Math.PI) a += Math.PI * 2;
+      return a;
+    }
+
+    function applyDeadzone(val, dz) {
+      if (Math.abs(val) < dz) return 0;
+      return Math.sign(val) * ((Math.abs(val) - dz) / (1 - dz));
+    }
+
+    function isPadDeviceId(id) {
+      return typeof id === 'string' && id.startsWith('pad:');
+    }
+
+    function isKbDeviceId(id) {
+      return id === 'kb-full' || id === 'kb-left' || id === 'kb-right';
+    }
+
+    function getPadIndexFromId(id) {
+      if (!isPadDeviceId(id)) return -1;
+      const n = parseInt(id.slice(4), 10);
+      return Number.isFinite(n) && n >= 0 ? n : -1;
+    }
+
+    function kbDevicesOverlap(a, b) {
+      if (!isKbDeviceId(a) || !isKbDeviceId(b)) return false;
+      if (a === b) return true;
+      return a === 'kb-full' || b === 'kb-full';
+    }
+
+    function formatGamepadName(pad) {
+      let id = String(pad && pad.id ? pad.id : '').trim();
+      id = id.replace(/\s*\([^)]*(?:Vendor|STANDARD GAMEPAD|Product)[^)]*\)/gi, '').trim();
+      if (!id) id = 'Gamepad';
+      if (id.length > 18) id = id.slice(0, 18) + '…';
+      return `パッド${pad.index + 1} (${id})`;
+    }
+
+    function formatDeviceShort(deviceId, byIndex) {
+      if (isPadDeviceId(deviceId)) {
+        const idx = getPadIndexFromId(deviceId);
+        const pad = byIndex ? byIndex.get(idx) : null;
+        return pad ? `パッド${idx + 1}` : `パッド${idx + 1}(未接続)`;
+      }
+      if (deviceId === 'kb-full') return 'キーボード';
+      if (deviceId === 'kb-left') return 'キーボード左';
+      if (deviceId === 'kb-right') return 'キーボード右';
+      return '未設定';
+    }
+
+    function getDeviceKeyHint(deviceId) {
+      if (deviceId === 'kb-full') return 'W/S(L輪) + I/K・↑/↓(R輪)';
+      if (deviceId === 'kb-left') return 'W/S(L輪) + E/D(R輪)';
+      if (deviceId === 'kb-right') return 'I/K(L輪) + O/L・↑/↓(R輪)';
+      if (isPadDeviceId(deviceId)) return '左スティック(L輪) + 右スティック(R輪)';
+      return '';
+    }
+
+    function getConnectedGamepads() {
+      const raw = navigator.getGamepads ? navigator.getGamepads() : [];
+      const list = [];
+      const byIndex = new Map();
+      for (let i = 0; i < raw.length; i++) {
+        const g = raw[i];
+        if (g && g.connected) {
+          list.push(g);
+          byIndex.set(g.index, g);
+        }
+      }
+      return { list, byIndex };
+    }
+
+    function resolvePlayerBindings(gpInfo) {
+      const { list, byIndex } = gpInfo;
+
+      // CPU / 練習モード時は従来通り 1P のみ（明示ペアリングでキーボード指定時などは反映）
+      if (state.matchMode !== 'pvp') {
+        let id1 = 'kb-full';
+        let isAuto1 = (state.pairingP1 === 'auto');
+        if (isAuto1) {
+          id1 = list[0] ? `pad:${list[0].index}` : 'kb-full';
+        } else {
+          id1 = state.pairingP1;
+        }
+        const pad1 = isPadDeviceId(id1) ? (byIndex.get(getPadIndexFromId(id1)) || null) : null;
+        return {
+          p1: { id: id1, pad: pad1, connected: isPadDeviceId(id1) ? Boolean(pad1) : true, isAuto: isAuto1 },
+          p2: { id: 'cpu', pad: null, connected: true, isAuto: true },
+          conflict: false,
+          conflictReason: ''
+        };
+      }
+
+      const req1 = state.pairingP1 || 'auto';
+      const req2 = state.pairingP2 || 'auto';
+      const usedPadIndices = new Set();
+      if (isPadDeviceId(req1)) usedPadIndices.add(getPadIndexFromId(req1));
+      if (isPadDeviceId(req2)) usedPadIndices.add(getPadIndexFromId(req2));
+
+      const pickFreePad = () => {
+        for (let i = 0; i < list.length; i++) {
+          if (!usedPadIndices.has(list[i].index)) {
+            usedPadIndices.add(list[i].index);
+            return list[i];
+          }
+        }
+        return null;
+      };
+
+      let id1 = req1 !== 'auto' ? req1 : null;
+      let id2 = req2 !== 'auto' ? req2 : null;
+
+      if (!id1 && !id2) {
+        if (list.length >= 2) {
+          id1 = `pad:${list[0].index}`;
+          id2 = `pad:${list[1].index}`;
+        } else if (list.length === 1) {
+          // コントローラ1台のみ接続時は自動で「1P:パッド / 2P:キーボード」にする
+          id1 = `pad:${list[0].index}`;
+          id2 = 'kb-full';
+        } else {
+          // 未接続時は自動で1台のキーボードを左右分割
+          id1 = 'kb-left';
+          id2 = 'kb-right';
+        }
+      } else if (!id2) {
+        const freePad = pickFreePad();
+        if (freePad) {
+          id2 = `pad:${freePad.index}`;
+        } else if (isKbDeviceId(id1)) {
+          id2 = (id1 === 'kb-right') ? 'kb-left' : 'kb-right';
+        } else {
+          id2 = 'kb-full';
+        }
+      } else if (!id1) {
+        const freePad = pickFreePad();
+        if (freePad) {
+          id1 = `pad:${freePad.index}`;
+        } else if (isKbDeviceId(id2)) {
+          id1 = (id2 === 'kb-left') ? 'kb-right' : 'kb-left';
+        } else {
+          id1 = 'kb-full';
+        }
+      }
+
+      const pad1 = isPadDeviceId(id1) ? (byIndex.get(getPadIndexFromId(id1)) || null) : null;
+      const pad2 = isPadDeviceId(id2) ? (byIndex.get(getPadIndexFromId(id2)) || null) : null;
+
+      let conflict = false;
+      let conflictReason = '';
+      if (isPadDeviceId(id1) && id1 === id2) {
+        conflict = true;
+        conflictReason = '⚠ 1Pと2Pに同じコントローラが割り当てられています';
+      } else if (kbDevicesOverlap(id1, id2)) {
+        conflict = true;
+        conflictReason = '⚠ 1Pと2Pのキーボード操作キーが重複しています';
+      }
+
+      return {
+        p1: { id: id1, pad: pad1, connected: isPadDeviceId(id1) ? Boolean(pad1) : true, isAuto: req1 === 'auto' },
+        p2: { id: id2, pad: pad2, connected: isPadDeviceId(id2) ? Boolean(pad2) : true, isAuto: req2 === 'auto' },
+        conflict,
+        conflictReason
+      };
+    }
+
+    function buildPairingOptionsHTML(gpInfo, selectedVal) {
+      const opts = [{ value: 'auto', label: '🔄 自動割り当て' }];
+      const presentPadIds = new Set();
+      gpInfo.list.forEach(pad => {
+        const val = `pad:${pad.index}`;
+        presentPadIds.add(val);
+        opts.push({ value: val, label: `🎮 ${formatGamepadName(pad)}` });
+      });
+      if (isPadDeviceId(selectedVal) && !presentPadIds.has(selectedVal)) {
+        const idx = getPadIndexFromId(selectedVal);
+        opts.push({ value: selectedVal, label: `🎮 パッド${idx + 1} (未接続)` });
+      }
+      opts.push({ value: 'kb-full', label: '⌨ キーボード (W/S + I/K・↑/↓)' });
+      opts.push({ value: 'kb-left', label: '⌨ キーボード左 (W/S + E/D)' });
+      opts.push({ value: 'kb-right', label: '⌨ キーボード右 (I/K + O/L・↑/↓)' });
+
+      return opts.map(o => `<option value="${o.value}"${o.value === selectedVal ? ' selected' : ''}>${o.label}</option>`).join('');
+    }
+
+    function refreshPairingUI(gpInfo, bindings) {
+      if (state.matchMode !== 'pvp') return;
+      const sig = gpInfo.list.map(p => `${p.index}:${p.id}`).join('|')
+        + `::${state.pairingP1}::${state.pairingP2}::${bindings.p1.id}::${bindings.p2.id}::${state.pairingListenTarget}`;
+
+      if (sig !== lastPadSignature) {
+        lastPadSignature = sig;
+        const sel1 = document.getElementById('select-pair-p1');
+        const sel2 = document.getElementById('select-pair-p2');
+        if (sel1) {
+          sel1.innerHTML = buildPairingOptionsHTML(gpInfo, state.pairingP1);
+          sel1.value = state.pairingP1;
+        }
+        if (sel2) {
+          sel2.innerHTML = buildPairingOptionsHTML(gpInfo, state.pairingP2);
+          sel2.value = state.pairingP2;
+        }
+
+        const countEl = document.getElementById('pair-pad-count');
+        if (countEl) {
+          countEl.textContent = `検出: ${gpInfo.list.length}台`;
+          countEl.className = gpInfo.list.length >= 2
+            ? 'text-[9.5px] font-semibold text-emerald-300 whitespace-nowrap'
+            : gpInfo.list.length === 1
+              ? 'text-[9.5px] font-semibold text-sky-300 whitespace-nowrap'
+              : 'text-[9.5px] font-semibold text-slate-400 whitespace-nowrap';
+        }
+
+        const btnL1 = document.getElementById('btn-pair-listen-1');
+        const btnL2 = document.getElementById('btn-pair-listen-2');
+        const listenBanner = document.getElementById('pair-listen-banner');
+        const listenText = document.getElementById('pair-listen-text');
+        if (btnL1 && btnL2 && listenBanner && listenText) {
+          if (state.pairingListenTarget === 1) {
+            listenBanner.classList.remove('hidden');
+            listenText.textContent = '1Pのコントローラのボタンかキーを押してください… (Esc中止)';
+            btnL1.textContent = '待機中…';
+            btnL2.textContent = '入力で割当';
+          } else if (state.pairingListenTarget === 2) {
+            listenBanner.classList.remove('hidden');
+            listenText.textContent = '2Pのコントローラのボタンかキーを押してください… (Esc中止)';
+            btnL1.textContent = '入力で割当';
+            btnL2.textContent = '待機中…';
+          } else {
+            listenBanner.classList.add('hidden');
+            btnL1.textContent = '入力で割当';
+            btnL2.textContent = '入力で割当';
+          }
+        }
+
+        const conflictBanner = document.getElementById('pair-conflict-banner');
+        const conflictText = document.getElementById('pair-conflict-text');
+        const fixBtn = document.getElementById('btn-pair-fix-conflict');
+        if (conflictBanner && conflictText && fixBtn) {
+          if (bindings.conflict) {
+            conflictBanner.classList.remove('hidden');
+            conflictText.textContent = bindings.conflictReason;
+            fixBtn.textContent = kbDevicesOverlap(bindings.p1.id, bindings.p2.id)
+              ? '左右分割 (W/S+E/D と I/K+O/L) に修正'
+              : '自動割り当てに修正';
+          } else {
+            conflictBanner.classList.add('hidden');
+          }
+        }
+
+        const summary = document.getElementById('pair-summary');
+        if (summary) {
+          const p1Short = formatDeviceShort(bindings.p1.id, gpInfo.byIndex);
+          const p2Short = formatDeviceShort(bindings.p2.id, gpInfo.byIndex);
+          const lines = [
+            `1P (${p1Short}): ${getDeviceKeyHint(bindings.p1.id)}`,
+            `2P (${p2Short}): ${getDeviceKeyHint(bindings.p2.id)}`
+          ];
+          if (gpInfo.list.length === 0 && (isPadDeviceId(bindings.p1.id) || isPadDeviceId(bindings.p2.id))) {
+            lines.push('※ パッドは接続後にどれかボタンを押すと認識されます');
+          }
+          summary.textContent = lines.join('\n');
+          const hintP2 = document.getElementById('ctrl-hint-text-p2');
+          if (hintP2) {
+            hintP2.textContent = `2P割当: ${p2Short} / ${getDeviceKeyHint(bindings.p2.id)}`;
+          }
+        }
+      }
+
+      // ライブ入力インジケータ（待機中でもスティックやキーの反応を確認可能）
+      const act1 = document.getElementById('pair-act-1');
+      const act2 = document.getElementById('pair-act-2');
+      if (act1 && act2) {
+        const r1 = getRawTankInput(bindings.p1, true, state.deadzone);
+        const r2 = getRawTankInput(bindings.p2, false, state.deadzoneP2);
+        const moving1 = Math.max(Math.abs(r1.L), Math.abs(r1.R)) > 0.08;
+        const moving2 = Math.max(Math.abs(r2.L), Math.abs(r2.R)) > 0.08;
+        act1.className = moving1
+          ? 'w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8] transition-colors'
+          : (bindings.p1.connected ? 'w-2 h-2 rounded-full bg-emerald-500/50 transition-colors' : 'w-2 h-2 rounded-full bg-amber-500/80 transition-colors');
+        act2.className = moving2
+          ? 'w-2 h-2 rounded-full bg-rose-400 shadow-[0_0_8px_#fb7185] transition-colors'
+          : (bindings.p2.connected ? 'w-2 h-2 rounded-full bg-emerald-500/50 transition-colors' : 'w-2 h-2 rounded-full bg-amber-500/80 transition-colors');
+      }
+    }
+
+    function assignPairedDevice(playerNum, newVal, options = {}) {
+      const gpInfo = getConnectedGamepads();
+      const prevBindings = resolvePlayerBindings(gpInfo);
+      const isP1 = (playerNum === 1);
+      const oldSelf = isP1 ? state.pairingP1 : state.pairingP2;
+      const oldOther = isP1 ? state.pairingP2 : state.pairingP1;
+      const prevSelfResolved = isP1 ? prevBindings.p1.id : prevBindings.p2.id;
+      const prevOtherResolved = isP1 ? prevBindings.p2.id : prevBindings.p1.id;
+
+      let nextSelf = newVal;
+      let nextOther = oldOther;
+
+      if (newVal !== 'auto') {
+        const padConflict = isPadDeviceId(newVal) && (oldOther === newVal || (oldOther === 'auto' && prevOtherResolved === newVal));
+        const kbConflict = isKbDeviceId(newVal) && (kbDevicesOverlap(newVal, oldOther) || (oldOther === 'auto' && kbDevicesOverlap(newVal, prevOtherResolved)));
+
+        if (padConflict) {
+          // 同じコントローラが反対側に割り当てられていたらスワップ
+          nextOther = (oldSelf !== 'auto' && oldSelf !== newVal)
+            ? oldSelf
+            : (prevSelfResolved !== newVal ? prevSelfResolved : 'auto');
+        } else if (kbConflict && !options.noAutoFixKb) {
+          if (oldSelf !== 'auto' && !kbDevicesOverlap(newVal, oldSelf)) {
+            nextOther = oldSelf;
+          } else if (prevSelfResolved !== newVal && !kbDevicesOverlap(newVal, prevSelfResolved)) {
+            nextOther = prevSelfResolved;
+          } else if (newVal === 'kb-left') {
+            nextOther = 'kb-right';
+          } else if (newVal === 'kb-right') {
+            nextOther = 'kb-left';
+          } else {
+            // kb-full を選択して相手もキーボードの場合、左右分割に自動整理
+            nextSelf = isP1 ? 'kb-left' : 'kb-right';
+            nextOther = isP1 ? 'kb-right' : 'kb-left';
+          }
+        }
+      }
+
+      if (isP1) {
+        state.pairingP1 = nextSelf;
+        state.pairingP2 = nextOther;
+      } else {
+        state.pairingP2 = nextSelf;
+        state.pairingP1 = nextOther;
+      }
+
+      lastPadSignature = '';
+      const updatedBindings = resolvePlayerBindings(gpInfo);
+      refreshPairingUI(gpInfo, updatedBindings);
+      updateGamepadStatusUI(gpInfo, updatedBindings);
+    }
+
+    function startPairingListen(playerNum) {
+      if (state.matchMode !== 'pvp') return;
+      if (state.pairingListenTarget === playerNum) {
+        cancelPairingListen();
+        return;
+      }
+      initAudio();
+      state.pairingListenTarget = playerNum;
+      pairingBaselineButtons = new Map();
+      pairingBaselineAxes = new Map();
+
+      const gpInfo = getConnectedGamepads();
+      gpInfo.list.forEach(pad => {
+        pairingBaselineButtons.set(pad.index, pad.buttons.map(b => !!(b && b.pressed)));
+        pairingBaselineAxes.set(pad.index, pad.axes.map(a => a || 0));
+      });
+      lastPadSignature = '';
+      const bindings = resolvePlayerBindings(gpInfo);
+      refreshPairingUI(gpInfo, bindings);
+    }
+
+    function cancelPairingListen() {
+      if (state.pairingListenTarget === null) return;
+      state.pairingListenTarget = null;
+      pairingBaselineButtons.clear();
+      pairingBaselineAxes.clear();
+      lastPadSignature = '';
+    }
+
+    function pollPairingListen(gpInfo) {
+      const target = state.pairingListenTarget;
+      if (!target) return;
+
+      for (let i = 0; i < gpInfo.list.length; i++) {
+        const pad = gpInfo.list[i];
+        const baseBtns = pairingBaselineButtons.get(pad.index) || [];
+        const baseAxes = pairingBaselineAxes.get(pad.index) || [];
+        let detected = false;
+
+        for (let b = 0; b < pad.buttons.length; b++) {
+          const pressed = !!(pad.buttons[b] && pad.buttons[b].pressed);
+          if (pressed && !baseBtns[b]) {
+            detected = true;
+            break;
+          }
+        }
+        if (!detected) {
+          for (let a = 0; a < pad.axes.length; a++) {
+            const val = Math.abs(pad.axes[a] || 0);
+            const prev = Math.abs(baseAxes[a] || 0);
+            if (val > 0.72 && prev < 0.45) {
+              detected = true;
+              break;
+            }
+          }
+        }
+
+        if (detected) {
+          const devId = `pad:${pad.index}`;
+          state.pairingListenTarget = null;
+          pairingBaselineButtons.clear();
+          pairingBaselineAxes.clear();
+          assignPairedDevice(target, devId);
+          playTone(1046, 0.08, 'sine', 0.14);
+          showBanner(`${target}P ペアリング完了`, formatGamepadName(pad));
+          return;
+        }
+      }
+    }
+
+    function handlePairingKeyCapture(e) {
+      const target = state.pairingListenTarget;
+      if (!target) return false;
+
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        cancelPairingListen();
+        return true;
+      }
+
+      const ignoredCodes = new Set([
+        'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight',
+        'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight', 'CapsLock',
+        'Tab', 'ContextMenu', 'NumLock', 'ScrollLock'
+      ]);
+      if (ignoredCodes.has(e.code) || /^F\d+$/.test(e.code)) {
+        return true;
+      }
+
+      e.preventDefault();
+      const gpInfo = getConnectedGamepads();
+      const curBindings = resolvePlayerBindings(gpInfo);
+      const otherResolved = target === 1 ? curBindings.p2.id : curBindings.p1.id;
+      const rightKeys = new Set(['KeyI', 'KeyK', 'KeyO', 'KeyL', 'KeyU', 'KeyJ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+      const leftKeys = new Set(['KeyW', 'KeyS', 'KeyE', 'KeyD', 'KeyQ', 'KeyA']);
+
+      let assignedKb = 'kb-full';
+      if (isKbDeviceId(otherResolved)) {
+        if (rightKeys.has(e.code)) {
+          assignedKb = 'kb-right';
+          if (target === 1) state.pairingP2 = 'kb-left';
+          else state.pairingP1 = 'kb-left';
+        } else if (leftKeys.has(e.code)) {
+          assignedKb = 'kb-left';
+          if (target === 1) state.pairingP2 = 'kb-right';
+          else state.pairingP1 = 'kb-right';
+        } else {
+          assignedKb = target === 1 ? 'kb-left' : 'kb-right';
+          if (target === 1) state.pairingP2 = 'kb-right';
+          else state.pairingP1 = 'kb-left';
+        }
+      }
+
+      state.pairingListenTarget = null;
+      pairingBaselineButtons.clear();
+      pairingBaselineAxes.clear();
+      assignPairedDevice(target, assignedKb, { noAutoFixKb: true });
+      playTone(880, 0.08, 'sine', 0.14);
+      showBanner(`${target}P ペアリング完了`, formatDeviceShort(assignedKb, gpInfo.byIndex));
+      return true;
+    }
+
+    function updateGamepadStatusUI(gpInfo, bindings) {
+      const dot1 = document.getElementById('gp-dot-1');
+      const txt1 = document.getElementById('gp-text-1');
+      const dot2 = document.getElementById('gp-dot-2');
+      const txt2 = document.getElementById('gp-text-2');
+      const gpStatus = document.getElementById('gamepad-status');
+
+      if (state.matchMode === 'pvp') {
+        gpStatus.classList.add('cursor-pointer', 'hover:text-white');
+        const label1 = formatDeviceShort(bindings.p1.id, gpInfo.byIndex);
+        const label2 = formatDeviceShort(bindings.p2.id, gpInfo.byIndex);
+
+        if (isPadDeviceId(bindings.p1.id)) {
+          dot1.className = bindings.p1.connected
+            ? 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]'
+            : 'w-2 h-2 rounded-full bg-amber-400';
+        } else {
+          dot1.className = 'w-2 h-2 rounded-full bg-sky-400';
+        }
+        txt1.textContent = `1P: ${label1}`;
+
+        if (isPadDeviceId(bindings.p2.id)) {
+          dot2.className = bindings.p2.connected
+            ? 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]'
+            : 'w-2 h-2 rounded-full bg-amber-400';
+        } else {
+          dot2.className = 'w-2 h-2 rounded-full bg-rose-400';
+        }
+        txt2.textContent = `2P: ${label2}`;
+
+      } else {
+        gpStatus.classList.remove('cursor-pointer', 'hover:text-white');
+        if (isPadDeviceId(bindings.p1.id)) {
+          if (bindings.p1.connected) {
+            dot1.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]';
+            txt1.textContent = `1P: ${formatDeviceShort(bindings.p1.id, gpInfo.byIndex)}接続済`;
+          } else {
+            dot1.className = 'w-2 h-2 rounded-full bg-amber-400';
+            txt1.textContent = `1P: ${formatDeviceShort(bindings.p1.id, gpInfo.byIndex)}`;
+          }
+        } else {
+          dot1.className = 'w-2 h-2 rounded-full bg-slate-500';
+          txt1.textContent = `1P: ${formatDeviceShort(bindings.p1.id, gpInfo.byIndex)}`;
+        }
+
+        if (state.matchMode === 'practice') {
+          dot2.className = 'w-2 h-2 rounded-full bg-emerald-400';
+          txt2.textContent = 'ソロ練習';
+        } else {
+          dot2.className = 'w-2 h-2 rounded-full bg-rose-400';
+          txt2.textContent = '2P: CPU';
+        }
+      }
+    }
+
+    function getGamepadInputs() {
+      const gpInfo = getConnectedGamepads();
+      const bindings = resolvePlayerBindings(gpInfo);
+      updateGamepadStatusUI(gpInfo, bindings);
+      refreshPairingUI(gpInfo, bindings);
+      return bindings;
+    }
+
+    function handleGamepadStartButton(bindings) {
+      if (state.pairingListenTarget !== null) return;
+      let triggered = false;
+      const list = [bindings.p1, bindings.p2];
+      for (let i = 0; i < list.length; i++) {
+        const pad = list[i].pad;
+        if (!pad) continue;
+        const pressed = !!(pad.buttons && pad.buttons[1] && pad.buttons[1].pressed);
+        const wasPressed = !!prevCirclePressed.get(pad.index);
+        if (pressed && !wasPressed) {
+          if (i === 0 || state.matchMode === 'pvp') {
+            triggered = true;
+          }
+        }
+        prevCirclePressed.set(pad.index, pressed);
+      }
+
+      if (triggered && state.matchMode !== 'practice' && (state.phase === 'ready' || state.phase === 'matchEnd')) {
+        initAudio();
+        startMatch(true);
+      }
+    }
+
+    const touchInput = { L: 0, R: 0 };
+    const touchPointers = new Map(); // pointerId -> { side: 'L' | 'R', dir: -1 | 0 | 1 }
+
+    function isTouchDeviceLikely() {
+      const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      return Boolean(coarse || 'ontouchstart' in window || navigator.maxTouchPoints > 0);
+    }
+
+    function shouldShowTouchControls() {
+      if (state.touchMode === 'on') return true;
+      if (state.touchMode === 'off') return false;
+      return isTouchDeviceLikely() || (window.innerWidth <= 932 && window.innerHeight <= 540);
+    }
+
+    function syncTouchInputFromPointers() {
+      let L = 0;
+      let R = 0;
+      touchPointers.forEach(entry => {
+        if (entry.side === 'L' && entry.dir !== 0) L = entry.dir;
+        if (entry.side === 'R' && entry.dir !== 0) R = entry.dir;
+      });
+      touchInput.L = L;
+      touchInput.R = R;
+
+      document.querySelectorAll('#touch-controls .touch-btn').forEach(btn => {
+        const side = btn.dataset.side;
+        const dir = parseInt(btn.dataset.dir, 10);
+        btn.classList.toggle('is-pressed', side === 'L' ? L === dir : R === dir);
+      });
+    }
+
+    function clearTouchInputs() {
+      if (touchPointers.size === 0 && touchInput.L === 0 && touchInput.R === 0) return;
+      touchPointers.clear();
+      syncTouchInputFromPointers();
+    }
+
+    function updateTouchControlsUI() {
+      state.touchActive = shouldShowTouchControls();
+      document.body.classList.toggle('touch-ui-active', state.touchActive);
+      const isCompactLandscape = window.innerWidth > window.innerHeight && window.innerHeight <= 560;
+      document.body.classList.toggle('compact-landscape', isCompactLandscape);
+
+      const btn = document.getElementById('btn-touch-toggle');
+      if (btn) {
+        btn.classList.toggle('is-active', state.touchActive);
+      }
+      const sel = document.getElementById('select-touch-mode');
+      if (sel && sel.value !== state.touchMode) sel.value = state.touchMode;
+
+      if (!state.touchActive) clearTouchInputs();
+    }
+
+    function resolvePadDirection(padEl, clientY, allowDeadGap = true) {
+      const btns = padEl.querySelectorAll('.touch-btn');
+      if (btns.length >= 2) {
+        const rFwd = btns[0].getBoundingClientRect();
+        const rRev = btns[1].getBoundingClientRect();
+        const mid = (rFwd.bottom + rRev.top) * 0.5;
+        if (!allowDeadGap) {
+          return clientY <= mid ? 1 : -1;
+        }
+        const deadGap = Math.min(6, Math.max(2, (rRev.top - rFwd.bottom) * 0.3));
+        if (clientY <= mid - deadGap) return 1;
+        if (clientY >= mid + deadGap) return -1;
+        return 0;
+      }
+      const rect = padEl.getBoundingClientRect();
+      return clientY < (rect.top + rect.height * 0.5) ? 1 : -1;
+    }
+
+    function bindTouchControlEvents() {
+      document.querySelectorAll('#touch-controls .touch-pad').forEach(padEl => {
+        const side = padEl.dataset.side;
+
+        padEl.addEventListener('pointerdown', e => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          e.preventDefault();
+          initAudio();
+          try { padEl.setPointerCapture(e.pointerId); } catch (_) {}
+          const dir = resolvePadDirection(padEl, e.clientY, false);
+          touchPointers.set(e.pointerId, { side, dir });
+          syncTouchInputFromPointers();
+        });
+
+        padEl.addEventListener('pointermove', e => {
+          if (!touchPointers.has(e.pointerId)) return;
+          e.preventDefault();
+          const dir = resolvePadDirection(padEl, e.clientY, true);
+          const prev = touchPointers.get(e.pointerId);
+          if (!prev || prev.dir !== dir) {
+            touchPointers.set(e.pointerId, { side, dir });
+            syncTouchInputFromPointers();
+          }
+        });
+
+        const releasePointer = e => {
+          if (!touchPointers.has(e.pointerId)) return;
+          touchPointers.delete(e.pointerId);
+          syncTouchInputFromPointers();
+        };
+        padEl.addEventListener('pointerup', releasePointer);
+        padEl.addEventListener('pointercancel', releasePointer);
+        padEl.addEventListener('lostpointercapture', releasePointer);
+        padEl.addEventListener('contextmenu', e => e.preventDefault());
+      });
+
+      window.addEventListener('blur', clearTouchInputs);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) clearTouchInputs();
+      });
+    }
+
+    function getRawTankInput(binding, allowTouch = false, deadzone = state.deadzone) {
+      let L = 0;
+      let R = 0;
+
+      if (binding) {
+        if (isPadDeviceId(binding.id)) {
+          const pad = binding.pad;
+          if (pad) {
+            L = applyDeadzone(-(pad.axes[1] || 0), deadzone);
+            R = applyDeadzone(-(pad.axes[3] || 0), deadzone);
+          }
+        } else if (binding.id === 'kb-full') {
+          if (keys['KeyW']) L += 1;
+          if (keys['KeyS']) L -= 1;
+          if (keys['KeyI'] || keys['ArrowUp']) R += 1;
+          if (keys['KeyK'] || keys['ArrowDown']) R -= 1;
+        } else if (binding.id === 'kb-left') {
+          if (keys['KeyW']) L += 1;
+          if (keys['KeyS']) L -= 1;
+          if (keys['KeyE']) R += 1;
+          if (keys['KeyD']) R -= 1;
+        } else if (binding.id === 'kb-right') {
+          if (keys['KeyI']) L += 1;
+          if (keys['KeyK']) L -= 1;
+          if (keys['KeyO'] || keys['ArrowUp']) R += 1;
+          if (keys['KeyL'] || keys['ArrowDown']) R -= 1;
+        }
+      }
+
+      if (allowTouch && state.touchActive) {
+        if (touchInput.L !== 0) L = touchInput.L;
+        if (touchInput.R !== 0) R = touchInput.R;
+      }
+
+      return { L: clamp(L, -1, 1), R: clamp(R, -1, 1) };
+    }
+
+    function computePlayerInput(binding, isP1) {
+      const dz = isP1 ? state.deadzone : state.deadzoneP2;
+      const pwm = isP1 ? state.pwmEnabled : state.pwmEnabledP2;
+      const inv = isP1 ? state.invertSteer : state.invertSteerP2;
+      let { L, R } = getRawTankInput(binding, isP1, dz);
+
+      if (!pwm) {
+        L = Math.abs(L) > 0.01 ? Math.sign(L) : 0;
+        R = Math.abs(R) > 0.01 ? Math.sign(R) : 0;
+      }
+      if (inv) {
+        const tmp = L;
+        L = R;
+        R = tmp;
+      }
+      return { L: clamp(L, -1, 1), R: clamp(R, -1, 1) };
+    }
+
+    function getCpuConfig(difficulty) {
+      if (difficulty === 'cpu-easy') {
+        return { baseLagSec: 1.12, openingDelay: 0.40, planHoldMin: 0.72, speedMin: 0.50, speedMax: 0.83 };
+      }
+      if (difficulty === 'cpu-hard') {
+        return { baseLagSec: 0.24, openingDelay: 0.15, planHoldMin: 0.32, speedMin: 1.17, speedMax: 1.50 };
+      }
+      return { baseLagSec: 0.72, openingDelay: 0.24, planHoldMin: 0.48, speedMin: 0.84, speedMax: 1.16 };
+    }
+
+    const OMEGA_PIVOT = MAX_WHEEL_SPEED / WHEEL_BASE;
+    const OMEGA_SPIN = (2.0 * MAX_WHEEL_SPEED) / WHEEL_BASE;
+
+    function randRange(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
+    function clampPointInsideRadius(x, z, maxR) {
+      const r = Math.hypot(x, z);
+      if (r > maxR && r > 0.0001) {
+        return { x: (x / r) * maxR, z: (z / r) * maxR };
+      }
+      return { x, z };
+    }
+
+    const cpuAI = {
+      elapsed: 0,
+      targetHistory: [],
+      perceivedTarget: null,
+      baseLagSec: 0.72,
+      lagMult: 1.0,
+      currentLagSec: 0.72,
+      waypoints: [],
+      wpIndex: 0,
+      planName: 'none',
+      baseLabel: '待機',
+      planAnchor: { x: 0, z: 0 },
+      planElapsed: 0,
+      label: '待機',
+      execPhase: 'waitGo',
+      turnSign: 1,
+      turnKind: 'pivot',
+      aimElapsed: 0,
+      reverseTimer: 0,
+      wasLifted: false
+    };
+
+    function updateCpuSpeedUI() {
+      const el = document.getElementById('cpu-speed-value');
+      if (el) {
+        el.textContent = `${state.cpuSpeedScale.toFixed(2)}x`;
+      }
+    }
+
+    function rollCpuSpeedScale() {
+      if (!state.matchMode.startsWith('cpu-')) {
+        state.cpuSpeedScale = 1.0;
+        updateCpuSpeedUI();
+        return state.cpuSpeedScale;
+      }
+      const cfg = getCpuConfig(state.matchMode);
+      state.cpuSpeedScale = Math.round(randRange(cfg.speedMin, cfg.speedMax) * 100) / 100;
+      updateCpuSpeedUI();
+      return state.cpuSpeedScale;
+    }
+
+    function sampleCpuLagSec() {
+      const cfg = getCpuConfig(state.matchMode);
+      const mult = 0.2 + Math.random() * 1.3;
+      cpuAI.baseLagSec = cfg.baseLagSec;
+      cpuAI.lagMult = mult;
+      cpuAI.currentLagSec = Math.max(0.04, cfg.baseLagSec * mult);
+      return cpuAI.currentLagSec;
+    }
+
+    function resetCpuAI() {
+      cpuAI.elapsed = 0;
+      cpuAI.targetHistory = [];
+      cpuAI.perceivedTarget = null;
+      cpuAI.waypoints = [];
+      cpuAI.wpIndex = 0;
+      cpuAI.planName = 'none';
+      cpuAI.baseLabel = '待機';
+      cpuAI.planAnchor = { x: 0, z: 0 };
+      cpuAI.planElapsed = 0;
+      cpuAI.label = '待機';
+      cpuAI.execPhase = 'waitGo';
+      cpuAI.turnSign = 1;
+      cpuAI.turnKind = 'pivot';
+      cpuAI.aimElapsed = 0;
+      cpuAI.reverseTimer = 0;
+      cpuAI.wasLifted = false;
+      sampleCpuLagSec();
+    }
+
+    function updatePerceivedTarget(target, lagSec) {
+      cpuAI.targetHistory.push({
+        t: cpuAI.elapsed,
+        x: target.pos.x,
+        z: target.pos.z,
+        yaw: target.yaw,
+        dfRatio: target.dfRatio
+      });
+
+      const retainCutoff = cpuAI.elapsed - Math.max(2.0, lagSec + 0.5);
+      while (cpuAI.targetHistory.length > 2 && cpuAI.targetHistory[1].t <= retainCutoff) {
+        cpuAI.targetHistory.shift();
+      }
+
+      const targetTime = cpuAI.elapsed - lagSec;
+      let picked = cpuAI.targetHistory[0];
+      for (let i = cpuAI.targetHistory.length - 1; i >= 0; i--) {
+        if (cpuAI.targetHistory[i].t <= targetTime) {
+          picked = cpuAI.targetHistory[i];
+          break;
+        }
+      }
+      cpuAI.perceivedTarget = picked;
+    }
+
+    function scoreSidePath(me, t, sideSign) {
+      const tFwdX = Math.sin(t.yaw), tFwdZ = Math.cos(t.yaw);
+      const tSideX = Math.cos(t.yaw) * sideSign;
+      const tSideZ = -Math.sin(t.yaw) * sideSign;
+
+      const wp1Raw = {
+        x: t.x + tSideX * 0.46 + tFwdX * 0.12,
+        z: t.z + tSideZ * 0.46 + tFwdZ * 0.12
+      };
+      const wp2Raw = {
+        x: t.x - tFwdX * 0.30 + tSideX * 0.12,
+        z: t.z - tFwdZ * 0.30 + tSideZ * 0.12
+      };
+
+      const wp1 = clampPointInsideRadius(wp1Raw.x, wp1Raw.z, CPU_SAFE_R);
+      const wp2 = clampPointInsideRadius(wp2Raw.x, wp2Raw.z, CPU_SAFE_R);
+
+      let score = 0;
+
+      const clamp1 = Math.hypot(wp1Raw.x - wp1.x, wp1Raw.z - wp1.z);
+      const clamp2 = Math.hypot(wp2Raw.x - wp2.x, wp2Raw.z - wp2.z);
+      score -= (clamp1 * 24 + clamp2 * 18);
+
+      const r1 = Math.hypot(wp1.x, wp1.z);
+      const r2 = Math.hypot(wp2.x, wp2.z);
+      score += (CPU_SAFE_R - r1) * 8 + (CPU_SAFE_R - r2) * 5;
+
+      const samples = [wp1, wp2, { x: (wp1.x + wp2.x) * 0.5, z: (wp1.z + wp2.z) * 0.5 }];
+      for (let i = 0; i < samples.length; i++) {
+        const sx = samples[i].x - t.x;
+        const sz = samples[i].z - t.z;
+        const d = Math.hypot(sx, sz) || 0.001;
+        const dot = (tFwdX * sx + tFwdZ * sz) / d;
+        if (d < 0.28 && dot > 0.35) {
+          score -= 14;
+        }
+      }
+
+      const leg1 = Math.hypot(wp1.x - me.pos.x, wp1.z - me.pos.z);
+      const leg2 = Math.hypot(wp2.x - wp1.x, wp2.z - wp1.z);
+      score -= (leg1 + leg2) * 3.0;
+      score += (Math.random() - 0.5) * 0.8;
+
+      return { score, wp1, wp2 };
+    }
+
+    function planDohyoRoute(me, t) {
+      sampleCpuLagSec();
+
+      const myR = Math.hypot(me.pos.x, me.pos.z);
+      const tgtR = Math.hypot(t.x, t.z);
+      const dx = t.x - me.pos.x;
+      const dz = t.z - me.pos.z;
+      const dist = Math.hypot(dx, dz) || 0.001;
+
+      const tFwdX = Math.sin(t.yaw), tFwdZ = Math.cos(t.yaw);
+      const toMeX = me.pos.x - t.x, toMeZ = me.pos.z - t.z;
+      const toMeLen = Math.hypot(toMeX, toMeZ) || 0.001;
+      const facingMe = (tFwdX * toMeX + tFwdZ * toMeZ) / toMeLen;
+
+      if (myR > DOHYO_RADIUS - 0.16) {
+        cpuAI.planName = 'edgeRecovery';
+        cpuAI.baseLabel = '土俵際回避';
+        cpuAI.label = '土俵際回避';
+        const toCenterX = -me.pos.x / (myR || 1);
+        const toCenterZ = -me.pos.z / (myR || 1);
+        const perpX = -toCenterZ;
+        const perpZ = toCenterX;
+        const sideCheck = (perpX * (me.pos.x - t.x) + perpZ * (me.pos.z - t.z)) >= 0 ? 1 : -1;
+        const wpSafe = clampPointInsideRadius(
+          me.pos.x + toCenterX * 0.42 + perpX * sideCheck * 0.18,
+          me.pos.z + toCenterZ * 0.42 + perpZ * sideCheck * 0.18,
+          0.32
+        );
+        cpuAI.waypoints = [{ x: wpSafe.x, z: wpSafe.z, type: 'safe' }];
+        cpuAI.wpIndex = 0;
+        cpuAI.planAnchor = { x: t.x, z: t.z };
+        cpuAI.planElapsed = 0;
+        return;
+      }
+
+      if (t.dfRatio < 0.65 || (facingMe < 0.20 && dist < 0.60) || (tgtR > 0.44 && myR < tgtR - 0.08)) {
+        cpuAI.planName = 'pushCharge';
+        cpuAI.baseLabel = '押し出し突撃';
+        cpuAI.label = '押し出し突撃';
+        const dirX = dx / dist;
+        const dirZ = dz / dist;
+        const through = clampPointInsideRadius(
+          t.x + dirX * 0.28,
+          t.z + dirZ * 0.28,
+          DOHYO_RADIUS - 0.08
+        );
+        cpuAI.waypoints = [{ x: through.x, z: through.z, type: 'charge' }];
+        cpuAI.wpIndex = 0;
+        cpuAI.planAnchor = { x: t.x, z: t.z };
+        cpuAI.planElapsed = 0;
+        return;
+      }
+
+      const meFwdX = Math.sin(me.yaw), meFwdZ = Math.cos(me.yaw);
+      const backPos = { x: me.pos.x - meFwdX * 0.28, z: me.pos.z - meFwdZ * 0.28 };
+      const backR = Math.hypot(backPos.x, backPos.z);
+      if (dist < 0.34 && facingMe > 0.55 && backR < 0.52) {
+        cpuAI.planName = 'retreatSpace';
+        cpuAI.baseLabel = '間合い取り';
+        cpuAI.label = '間合い取り';
+        cpuAI.waypoints = [];
+        cpuAI.wpIndex = 0;
+        cpuAI.planAnchor = { x: t.x, z: t.z };
+        cpuAI.planElapsed = 0;
+        cpuAI.execPhase = 'reverse';
+        cpuAI.reverseTimer = randRange(0.16, 0.22);
+        return;
+      }
+
+      const leftEval = scoreSidePath(me, t, 1);
+      const rightEval = scoreSidePath(me, t, -1);
+      const bestSide = leftEval.score >= rightEval.score ? 1 : -1;
+      const bestEval = bestSide === 1 ? leftEval : rightEval;
+
+      const tSideX = Math.cos(t.yaw) * bestSide;
+      const tSideZ = -Math.sin(t.yaw) * bestSide;
+
+      if (Math.random() < 0.72) {
+        cpuAI.planName = 'wideRearArc';
+        cpuAI.baseLabel = '大回り背面取り';
+        cpuAI.label = '大回り背面取り';
+        const wps = [];
+        if (facingMe > 0.15) {
+          wps.push({ x: bestEval.wp1.x, z: bestEval.wp1.z, type: 'arc' });
+        }
+        wps.push({ x: bestEval.wp2.x, z: bestEval.wp2.z, type: 'rear' });
+        const charge = clampPointInsideRadius(
+          t.x + tFwdX * 0.12,
+          t.z + tFwdZ * 0.12,
+          DOHYO_RADIUS - 0.10
+        );
+        wps.push({ x: charge.x, z: charge.z, type: 'charge' });
+        cpuAI.waypoints = wps;
+      } else {
+        cpuAI.planName = 'flankCutIn';
+        cpuAI.baseLabel = '側面カットイン';
+        cpuAI.label = '側面カットイン';
+        const wpFlank = clampPointInsideRadius(
+          t.x + tSideX * 0.30 - tFwdX * 0.10,
+          t.z + tSideZ * 0.30 - tFwdZ * 0.10,
+          CPU_SAFE_R
+        );
+        const wpThrough = clampPointInsideRadius(
+          t.x - tSideX * 0.25,
+          t.z - tSideZ * 0.25,
+          DOHYO_RADIUS - 0.10
+        );
+        cpuAI.waypoints = [
+          { x: wpFlank.x, z: wpFlank.z, type: 'flank' },
+          { x: wpThrough.x, z: wpThrough.z, type: 'charge' }
+        ];
+      }
+
+      cpuAI.wpIndex = 0;
+      cpuAI.planAnchor = { x: t.x, z: t.z };
+      cpuAI.planElapsed = 0;
+    }
+
+    function outputForTurnKind(turnKind, turnSign) {
+      if (turnKind === 'spin') {
+        return turnSign > 0 ? { L: -1, R: 1 } : { L: 1, R: -1 };
+      }
+      if (turnKind === 'revPivot') {
+        return turnSign > 0 ? { L: -1, R: 0 } : { L: 0, R: -1 };
+      }
+      return turnSign > 0 ? { L: 0, R: 1 } : { L: 1, R: 0 };
+    }
+
+    function updateAimHudLabel() {
+      const turnText = cpuAI.turnKind === 'revPivot' ? '後退片輪'
+        : cpuAI.turnKind === 'spin' ? '超信地'
+        : '片輪';
+      cpuAI.label = `${cpuAI.baseLabel}・${turnText}`;
+    }
+
+    function beginAimForCurrentWaypoint(me) {
+      const wp = cpuAI.waypoints[cpuAI.wpIndex];
+      if (!wp) return { L: 0, R: 0 };
+      const diff = wrapAngle(Math.atan2(wp.x - me.pos.x, wp.z - me.pos.z) - me.yaw);
+      const absDiff = Math.abs(diff);
+
+      if (absDiff <= 0.16) {
+        cpuAI.execPhase = 'dash';
+        cpuAI.label = cpuAI.baseLabel;
+        return { L: 1, R: 1 };
+      }
+
+      const distFromCenter = Math.hypot(me.pos.x, me.pos.z);
+      const outwardDot = me.pos.x * Math.sin(me.yaw) + me.pos.z * Math.cos(me.yaw);
+      const nearEdgeOutward = (distFromCenter > DOHYO_RADIUS - 0.20 && outwardDot > 0);
+
+      cpuAI.execPhase = 'aim';
+      cpuAI.turnSign = diff >= 0 ? 1 : -1;
+      if (nearEdgeOutward) {
+        cpuAI.turnKind = absDiff > 2.55 ? 'spin' : 'revPivot';
+      } else {
+        cpuAI.turnKind = absDiff > 2.40 ? 'spin' : 'pivot';
+      }
+      cpuAI.aimElapsed = 0;
+      updateAimHudLabel();
+      return outputForTurnKind(cpuAI.turnKind, cpuAI.turnSign);
+    }
+
+    function computeAIInput(me, target, dt) {
+      const cfg = getCpuConfig(state.matchMode);
+      cpuAI.elapsed += dt;
+      cpuAI.planElapsed += dt;
+
+      updatePerceivedTarget(target, cpuAI.currentLagSec);
+      const t = cpuAI.perceivedTarget;
+
+      if (cpuAI.execPhase === 'waitGo') {
+        cpuAI.label = '反応待ち';
+        if (cpuAI.elapsed >= cfg.openingDelay) {
+          planDohyoRoute(me, t);
+          if (cpuAI.planName === 'retreatSpace') {
+            return { L: -1, R: -1 };
+          }
+          return beginAimForCurrentWaypoint(me);
+        }
+        return { L: 0, R: 0 };
+      }
+
+      const myR = Math.hypot(me.pos.x, me.pos.z);
+
+      const isLifted = me.dfRatio < 0.55 || me.scoopedTimer > 0.15;
+      let forceReplan = false;
+      if (cpuAI.wasLifted && !isLifted) {
+        forceReplan = true;
+      }
+      cpuAI.wasLifted = isLifted;
+
+      if (myR > DOHYO_RADIUS - 0.16 && cpuAI.planName !== 'edgeRecovery') {
+        forceReplan = true;
+      }
+
+      if (!forceReplan && cpuAI.execPhase !== 'reverse' && cpuAI.planElapsed >= cfg.planHoldMin) {
+        const anchorMove = Math.hypot(t.x - cpuAI.planAnchor.x, t.z - cpuAI.planAnchor.z);
+        if (anchorMove > 0.34) {
+          forceReplan = true;
+        }
+      }
+
+      if (forceReplan) {
+        planDohyoRoute(me, t);
+        if (cpuAI.planName === 'retreatSpace') {
+          return { L: -1, R: -1 };
+        }
+        return beginAimForCurrentWaypoint(me);
+      }
+
+      if (cpuAI.execPhase === 'reverse') {
+        cpuAI.reverseTimer -= dt;
+        if (cpuAI.reverseTimer <= 0 || myR > DOHYO_RADIUS - 0.18) {
+          planDohyoRoute(me, t);
+          if (cpuAI.planName === 'retreatSpace') {
+            return { L: -1, R: -1 };
+          }
+          return beginAimForCurrentWaypoint(me);
+        }
+        return { L: -1, R: -1 };
+      }
+
+      const wp = cpuAI.waypoints[cpuAI.wpIndex];
+      if (!wp) {
+        planDohyoRoute(me, t);
+        if (cpuAI.planName === 'retreatSpace') {
+          return { L: -1, R: -1 };
+        }
+        return beginAimForCurrentWaypoint(me);
+      }
+
+      if (cpuAI.execPhase === 'aim') {
+        cpuAI.aimElapsed += dt;
+        const diff = wrapAngle(Math.atan2(wp.x - me.pos.x, wp.z - me.pos.z) - me.yaw);
+        const omegaExpected = (cpuAI.turnKind === 'spin' ? OMEGA_SPIN : OMEGA_PIVOT) * state.cpuSpeedScale;
+        const stopAngle = Math.max(0.16, omegaExpected * dt * 0.6);
+        const crossedZero = diff * cpuAI.turnSign < 0;
+        const maxAimTime = 0.42 / Math.max(0.5, state.cpuSpeedScale);
+
+        if (Math.abs(diff) <= stopAngle || crossedZero || cpuAI.aimElapsed > maxAimTime) {
+          cpuAI.execPhase = 'dash';
+          cpuAI.label = cpuAI.baseLabel;
+          return { L: 1, R: 1 };
+        }
+
+        return outputForTurnKind(cpuAI.turnKind, cpuAI.turnSign);
+      }
+
+      const dxWp = wp.x - me.pos.x;
+      const dzWp = wp.z - me.pos.z;
+      const distWp = Math.hypot(dxWp, dzWp);
+      const isFinal = cpuAI.wpIndex >= cpuAI.waypoints.length - 1;
+      const meFwdX = Math.sin(me.yaw), meFwdZ = Math.cos(me.yaw);
+      const fwdDot = dxWp * meFwdX + dzWp * meFwdZ;
+      const outwardDot = me.pos.x * meFwdX + me.pos.z * meFwdZ;
+
+      const reached = distWp < 0.12 || (distWp < 0.28 && fwdDot <= 0.02);
+      const hittingWhiteLine = !isFinal && myR > DOHYO_RADIUS - 0.12 && outwardDot > 0;
+
+      if (reached || hittingWhiteLine) {
+        cpuAI.wpIndex++;
+        if (cpuAI.wpIndex >= cpuAI.waypoints.length) {
+          planDohyoRoute(me, t);
+          if (cpuAI.planName === 'retreatSpace') {
+            return { L: -1, R: -1 };
+          }
+          return beginAimForCurrentWaypoint(me);
+        }
+        return beginAimForCurrentWaypoint(me);
+      }
+
+      const dashDiff = wrapAngle(Math.atan2(dxWp, dzWp) - me.yaw);
+      if (Math.abs(dashDiff) > 0.65 && distWp > 0.20) {
+        return beginAimForCurrentWaypoint(me);
+      }
+
+      cpuAI.label = cpuAI.baseLabel;
+      return { L: 1, R: 1 };
+    }
+
+    /*************************************************************************
+     * 7. 厳密な物理エンジン（6サブステップ・ICR円弧・OBB SAT・正面弾き飛ばし）
+     *************************************************************************/
+    function getEffectiveDownforce(r) {
+      if (r.isOut) return 0;
+      return BASE_DOWNFORCE_N / (1 + Math.pow(r.liftHeight / 0.004, 2));
+    }
+
+    function getRobotCorners2D(r) {
+      const sinY = Math.sin(r.yaw);
+      const cosY = Math.cos(r.yaw);
+      const fx = sinY * ROBOT_HALF_L;
+      const fz = cosY * ROBOT_HALF_L;
+      const lx = cosY * ROBOT_HALF_W;
+      const lz = -sinY * ROBOT_HALF_W;
+      return [
+        { x: r.pos.x + fx + lx, z: r.pos.z + fz + lz },
+        { x: r.pos.x + fx - lx, z: r.pos.z + fz - lz },
+        { x: r.pos.x - fx - lx, z: r.pos.z - fz - lz },
+        { x: r.pos.x - fx + lx, z: r.pos.z - fz + lz }
+      ];
+    }
+
+    function projectCorners(corners, ax, az) {
+      let min = Infinity;
+      let max = -Infinity;
+      for (let i = 0; i < 4; i++) {
+        const p = corners[i].x * ax + corners[i].z * az;
+        if (p < min) min = p;
+        if (p > max) max = p;
+      }
+      return { min, max };
+    }
+
+    function applyBladeScoop(attacker, victim, dirX, dirZ, impact) {
+      if (victim.scoopCooldown > 0) return;
+      victim.scoopCooldown = 0.16;
+
+      victim.liftHeight = Math.min(0.055, Math.max(victim.liftHeight, 0.022) + 0.016);
+      victim.liftVel = Math.max(victim.liftVel, 0.72 + impact * 0.22);
+      victim.pitchAngle = clamp(victim.pitchAngle + 0.42, -0.55, 0.55);
+      victim.rollAngle = clamp((Math.random() - 0.5) * 0.45, -0.45, 0.45);
+      victim.dfRatio = 0.05;
+      victim.scoopedTimer = 0.85;
+
+      const knockback = 1.65 + Math.min(1.4, impact * 0.65);
+      victim.extVel.x += dirX * knockback;
+      victim.extVel.z += dirZ * knockback;
+
+      const vFwdX = Math.sin(victim.yaw), vFwdZ = Math.cos(victim.yaw);
+      const cross = dirX * vFwdZ - dirZ * vFwdX;
+      victim.extAngVel += (cross >= 0 ? 1 : -1) * (4.5 + Math.random() * 2.5);
+
+      attacker.extVel.x -= dirX * 0.15;
+      attacker.extVel.z -= dirZ * 0.15;
+
+      const hitPos = new THREE.Vector3(
+        (attacker.pos.x + victim.pos.x) * 0.5,
+        0.03,
+        (attacker.pos.z + victim.pos.z) * 0.5
+      );
+      spawnSparks(hitPos, 32);
+      playScoopSound();
+      state.screenShake = Math.max(state.screenShake, 0.042);
+    }
+
+    function resolveOBBCollision(a, b) {
+      if (a.isOut || b.isOut) return;
+
+      const cornersA = getRobotCorners2D(a);
+      const cornersB = getRobotCorners2D(b);
+
+      const axes = [
+        { x: Math.sin(a.yaw), z: Math.cos(a.yaw) },
+        { x: Math.cos(a.yaw), z: -Math.sin(a.yaw) },
+        { x: Math.sin(b.yaw), z: Math.cos(b.yaw) },
+        { x: Math.cos(b.yaw), z: -Math.sin(b.yaw) }
+      ];
+
+      let minOverlap = Infinity;
+      let bestAxis = null;
+
+      for (let i = 0; i < 4; i++) {
+        const ax = axes[i].x;
+        const az = axes[i].z;
+        const projA = projectCorners(cornersA, ax, az);
+        const projB = projectCorners(cornersB, ax, az);
+
+        const overlap = Math.min(projA.max, projB.max) - Math.max(projA.min, projB.min);
+        if (overlap <= 0) return;
+        if (overlap < minOverlap) {
+          minOverlap = overlap;
+          bestAxis = { x: ax, z: az };
+        }
+      }
+
+      const dx = b.pos.x - a.pos.x;
+      const dz = b.pos.z - a.pos.z;
+      let nx = bestAxis.x;
+      let nz = bestAxis.z;
+      if (dx * nx + dz * nz < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+
+      const dfA = getEffectiveDownforce(a);
+      const dfB = getEffectiveDownforce(b);
+      const gripWeightA = a.mass * 9.8 + dfA * 0.9;
+      const gripWeightB = b.mass * 9.8 + dfB * 0.9;
+      const totalWeight = gripWeightA + gripWeightB;
+
+      const ratioA = gripWeightB / totalWeight;
+      const ratioB = gripWeightA / totalWeight;
+      const sep = minOverlap + 0.0002;
+      a.pos.x -= nx * sep * ratioA;
+      a.pos.z -= nz * sep * ratioA;
+      b.pos.x += nx * sep * ratioB;
+      b.pos.z += nz * sep * ratioB;
+
+      const aFwdX = Math.sin(a.yaw), aFwdZ = Math.cos(a.yaw);
+      const bFwdX = Math.sin(b.yaw), bFwdZ = Math.cos(b.yaw);
+      const aFrontDot = aFwdX * nx + aFwdZ * nz;
+      const bFrontDot = -(bFwdX * nx + bFwdZ * nz);
+
+      const aIsFrontEdge = aFrontDot > 0.7071;
+      const bIsFrontEdge = bFrontDot > 0.7071;
+
+      const rvx = b.vel.x - a.vel.x;
+      const rvz = b.vel.z - a.vel.z;
+      const velAlongNormal = rvx * nx + rvz * nz;
+      const impact = Math.max(0, -velAlongNormal);
+
+      if (aIsFrontEdge && !bIsFrontEdge) {
+        applyBladeScoop(a, b, nx, nz, impact);
+        return;
+      } else if (bIsFrontEdge && !aIsFrontEdge) {
+        applyBladeScoop(b, a, -nx, -nz, impact);
+        return;
+      }
+
+      if (velAlongNormal < 0) {
+        const restitution = 0.24;
+        const j = -(1 + restitution) * velAlongNormal;
+
+        const pushScaleA = ratioA * (a.dfRatio < 0.5 ? 1.85 : 1.0);
+        const pushScaleB = ratioB * (b.dfRatio < 0.5 ? 1.85 : 1.0);
+
+        a.extVel.x -= nx * j * pushScaleA;
+        a.extVel.z -= nz * j * pushScaleA;
+        b.extVel.x += nx * j * pushScaleB;
+        b.extVel.z += nz * j * pushScaleB;
+
+        if (impact > 0.35) {
+          const hitPos = new THREE.Vector3(
+            (a.pos.x + b.pos.x) * 0.5,
+            0.025,
+            (a.pos.z + b.pos.z) * 0.5
+          );
+          spawnSparks(hitPos, Math.min(20, Math.floor(impact * 9)));
+          playCollisionSound(impact);
+          state.screenShake = Math.min(0.025, impact * 0.012);
+        }
+      }
+    }
+
+    function stepRobotPhysics(r, subDt) {
+      if (r.scoopedTimer > 0) r.scoopedTimer = Math.max(0, r.scoopedTimer - subDt);
+      if (r.scoopCooldown > 0) r.scoopCooldown = Math.max(0, r.scoopCooldown - subDt);
+
+      if (r.isOut) {
+        r.outFallVel -= 9.8 * subDt;
+        r.pos.y += r.outFallVel * subDt;
+        if (r.pos.y < -DOHYO_HEIGHT) {
+          r.pos.y = -DOHYO_HEIGHT;
+          r.outFallVel = 0;
+          r.extVel.multiplyScalar(0.85);
+        }
+        r.pos.x += r.extVel.x * subDt;
+        r.pos.z += r.extVel.z * subDt;
+        r.tiltX += (r.extVel.z >= 0 ? 1 : -1) * subDt * 2.2;
+        r.tiltZ += (r.extVel.x >= 0 ? -1 : 1) * subDt * 2.2;
+        r.dfRatio = 0;
+        return;
+      }
+
+      const effDF = getEffectiveDownforce(r);
+      r.dfRatio = clamp(effDF / BASE_DOWNFORCE_N, 0, 1);
+
+      if (r.liftHeight > 0 || r.liftVel > 0) {
+        const pullDownAccel = 9.8 + (effDF / r.mass) * 0.45;
+        r.liftVel -= pullDownAccel * subDt;
+        r.liftHeight += r.liftVel * subDt;
+        if (r.liftHeight <= 0) {
+          r.liftHeight = 0;
+          r.liftVel = 0;
+        }
+      }
+      r.pitchAngle *= Math.pow(0.04, subDt);
+      r.rollAngle *= Math.pow(0.04, subDt);
+
+      const gripFactor = 0.18 + 0.82 * r.dfRatio;
+      const speedMul = (r.id === 1)
+        ? state.playerSpeedScale
+        : (state.matchMode === 'pvp'
+            ? state.player2SpeedScale
+            : (state.matchMode.startsWith('cpu-') ? state.cpuSpeedScale : 1.0));
+      const vL = r.inputL * MAX_WHEEL_SPEED * speedMul * gripFactor;
+      const vR = r.inputR * MAX_WHEEL_SPEED * speedMul * gripFactor;
+      const forwardX = Math.sin(r.yaw);
+      const forwardZ = Math.cos(r.yaw);
+      const leftX = Math.cos(r.yaw);
+      const leftZ = -Math.sin(r.yaw);
+
+      const vCenter = (vL + vR) * 0.5;
+      const omega = (vR - vL) / WHEEL_BASE;
+
+      let driveVx = 0, driveVz = 0;
+
+      if (Math.abs(omega) < 1e-5) {
+        const ds = vCenter * subDt;
+        r.pos.x += forwardX * ds;
+        r.pos.z += forwardZ * ds;
+        driveVx = forwardX * vCenter;
+        driveVz = forwardZ * vCenter;
+      } else {
+        const R = vCenter / omega;
+        const dTheta = omega * subDt;
+        const localFwd = R * Math.sin(dTheta);
+        const localLeft = R * (1 - Math.cos(dTheta));
+
+        const dx = forwardX * localFwd + leftX * localLeft;
+        const dz = forwardZ * localFwd + leftZ * localLeft;
+
+        r.pos.x += dx;
+        r.pos.z += dz;
+        r.yaw += dTheta;
+        driveVx = dx / subDt;
+        driveVz = dz / subDt;
+      }
+
+      r.pos.x += r.extVel.x * subDt;
+      r.pos.z += r.extVel.z * subDt;
+      if (Math.abs(r.extAngVel) > 0.001) {
+        r.yaw += r.extAngVel * subDt;
+        r.extAngVel *= Math.exp(-(2.5 + (effDF / r.mass) * 0.45) * subDt);
+      }
+
+      const brakeDecay = 1.5 + (effDF / r.mass) * 0.65;
+      const damp = Math.exp(-brakeDecay * subDt);
+      r.extVel.x *= damp;
+      r.extVel.z *= damp;
+      if (r.extVel.lengthSq() < 0.0001) r.extVel.set(0, 0, 0);
+
+      r.vel.set(driveVx + r.extVel.x, 0, driveVz + r.extVel.z);
+      r.angVel = omega;
+
+      const wL = r.defaultMesh.getObjectByName('wheelL');
+      const wR = r.defaultMesh.getObjectByName('wheelR');
+      if (wL) wL.rotation.x += vL * subDt * 36;
+      if (wR) wR.rotation.x += vR * subDt * 36;
+
+      const dist = Math.hypot(r.pos.x, r.pos.z);
+      if (dist > DOHYO_RADIUS + 0.02) {
+        r.isOut = true;
+        r.outFallVel = 0.15;
+        r.extVel.x = r.vel.x * 0.65;
+        r.extVel.z = r.vel.z * 0.65;
+      }
+    }
+
+    /*************************************************************************
+     * 8. カメラ制御（RC操縦者視点・サイド観戦）
+     *************************************************************************/
+    const camTargetPos = new THREE.Vector3();
+    const camTargetLook = new THREE.Vector3();
+    const camBaseOffset = new THREE.Vector3();
+    const camCurrentLook = new THREE.Vector3(0, 0, -0.05);
+    const camViewDir = new THREE.Vector3();
+    const camRightVec = new THREE.Vector3();
+    const camUpVec = new THREE.Vector3();
+    const WORLD_UP = new THREE.Vector3(0, 1, 0);
+
+    function updateCameraZoomUI() {
+      const slider = document.getElementById('slider-camera-zoom');
+      const valEl = document.getElementById('val-camera-zoom');
+      if (slider) slider.value = state.cameraZoom.toFixed(2);
+      if (valEl) valEl.textContent = `${state.cameraZoom.toFixed(2)}x`;
+    }
+
+    function setCameraZoom(nextZoom) {
+      state.cameraZoom = clamp(nextZoom, 0.5, 3.0);
+      updateCameraZoomUI();
+    }
+
+    function updateCameraVerticalUI() {
+      const elevSlider = document.getElementById('slider-camera-elev');
+      const elevVal = document.getElementById('val-camera-elev');
+      const panSlider = document.getElementById('slider-camera-pan-y');
+      const panVal = document.getElementById('val-camera-pan-y');
+      if (elevSlider) elevSlider.value = state.cameraElevOffset;
+      if (elevVal) elevVal.textContent = `${state.cameraElevOffset > 0 ? '+' : ''}${state.cameraElevOffset}°`;
+      if (panSlider) panSlider.value = state.cameraPanY;
+      if (panVal) panVal.textContent = `${state.cameraPanY > 0 ? '+' : ''}${state.cameraPanY}%`;
+    }
+
+    function setCameraElevOffset(deg) {
+      state.cameraElevOffset = clamp(Math.round(deg), -30, 45);
+      updateCameraVerticalUI();
+    }
+
+    function setCameraPanY(pct) {
+      state.cameraPanY = clamp(Math.round(pct), -50, 50);
+      updateCameraVerticalUI();
+    }
+
+    function updateCamera(dt) {
+      const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+      let camDistScale = 1.0;
+      if (aspect < 1.0) {
+        camDistScale = Math.min(2.1, Math.max(1.0, 0.82 / aspect));
+      } else if (window.innerHeight <= 560) {
+        camDistScale = 1.14;
+      }
+
+      const zoomFactor = 1 / state.cameraZoom;
+
+      if (state.cameraMode === 'side') {
+        camTargetLook.set(0, 0, 0);
+        camBaseOffset.set(1.85 * camDistScale, 1.18 * camDistScale, 0.15 * camDistScale);
+      } else {
+        camTargetLook.set(0, 0, -0.05);
+        camBaseOffset.set(0, 1.55 * camDistScale, 1.80 * camDistScale);
+      }
+
+      // カメラ角度(高さ/上下)オフセットを適用
+      const horizBase = Math.hypot(camBaseOffset.x, camBaseOffset.z);
+      let adjHoriz = horizBase;
+      let adjVert = camBaseOffset.y;
+      if (state.cameraElevOffset !== 0) {
+        const radiusBase = Math.hypot(horizBase, camBaseOffset.y);
+        const baseElevDeg = THREE.MathUtils.radToDeg(Math.atan2(camBaseOffset.y, horizBase));
+        const elevRad = THREE.MathUtils.degToRad(clamp(baseElevDeg + state.cameraElevOffset, 6, 89.5));
+        adjHoriz = radiusBase * Math.cos(elevRad);
+        adjVert = radiusBase * Math.sin(elevRad);
+      }
+      const hx = horizBase > 1e-5 ? camBaseOffset.x / horizBase : 0;
+      const hz = horizBase > 1e-5 ? camBaseOffset.z / horizBase : 1;
+
+      const offX = hx * adjHoriz * zoomFactor;
+      const offZ = hz * adjHoriz * zoomFactor;
+
+      camTargetPos.set(
+        camTargetLook.x + offX,
+        Math.max(0.08, camTargetLook.y + adjVert * zoomFactor),
+        camTargetLook.z + offZ
+      );
+
+      // 画面内の上下位置シフト（全モード共通：+で土俵が上へ、-で土俵が下へ）
+      if (state.cameraPanY !== 0) {
+        camViewDir.subVectors(camTargetLook, camTargetPos);
+        const viewDist = camViewDir.length();
+        if (viewDist > 1e-4) {
+          camViewDir.divideScalar(viewDist);
+          camRightVec.crossVectors(camViewDir, WORLD_UP);
+          if (camRightVec.lengthSq() < 1e-8) {
+            camRightVec.set(1, 0, 0);
+          } else {
+            camRightVec.normalize();
+          }
+          camUpVec.crossVectors(camRightVec, camViewDir).normalize();
+          const panDist = (state.cameraPanY / 100) * viewDist * 0.55;
+          camTargetLook.addScaledVector(camUpVec, -panDist);
+        }
+      }
+
+      camera.position.lerp(camTargetPos, Math.min(1, dt * 6.5));
+      camCurrentLook.lerp(camTargetLook, Math.min(1, dt * 8.0));
+
+      if (state.screenShake > 0.001) {
+        camera.position.x += (Math.random() - 0.5) * state.screenShake;
+        camera.position.y += (Math.random() - 0.5) * state.screenShake;
+        state.screenShake *= 0.85;
+      }
+
+      camera.lookAt(camCurrentLook);
+    }
+
+    /*************************************************************************
+     * 9. HUD更新（試合タイマー表示）
+     *************************************************************************/
+    function updateHUD() {
+      const m = Math.floor(Math.max(0, state.timer) / 60);
+      const s = Math.floor(Math.max(0, state.timer) % 60);
+      document.getElementById('match-timer').textContent =
+        `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function updateScoreUI() {
+      document.getElementById('p1-score').textContent = state.scoreP1;
+      document.getElementById('p2-score').textContent = state.scoreP2;
+      document.getElementById('round-label').textContent = state.isOvertime ? '延長戦' : `R-${state.round}`;
+      document.getElementById('rule-sub-label').textContent = state.isOvertime ? '1本先取' : '2本先取';
+
+      const p1Dots = document.querySelectorAll('#p1-yuhkoh-dots span');
+      p1Dots.forEach((d, idx) => {
+        d.className = idx < state.scoreP1
+          ? 'w-3 h-3 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8] transition-all'
+          : 'w-3 h-3 rounded-full border border-sky-400/70 bg-transparent transition-all';
+      });
+
+      const p2Dots = document.querySelectorAll('#p2-yuhkoh-dots span');
+      p2Dots.forEach((d, idx) => {
+        d.className = idx < state.scoreP2
+          ? 'w-3 h-3 rounded-full bg-rose-500 shadow-[0_0_8px_#f43f5e] transition-all'
+          : 'w-3 h-3 rounded-full border border-rose-400/70 bg-transparent transition-all';
+      });
+    }
+
+    function updateBannerPosition() {
+      const overlay = document.getElementById('banner-overlay');
+      const header = document.querySelector('header');
+      if (!overlay || !header) return;
+      const rightBox = header.lastElementChild;
+      const rightRect = rightBox ? rightBox.getBoundingClientRect() : null;
+      const headerRect = header.getBoundingClientRect();
+      const baseBottom = (rightRect && rightRect.height > 0 && rightRect.right >= window.innerWidth - 80)
+        ? rightRect.bottom
+        : headerRect.bottom;
+      if (baseBottom > 0) {
+        overlay.style.top = `${Math.round(baseBottom + 10)}px`;
+      }
+    }
+
+    function showBanner(main, sub = '') {
+      updateBannerPosition();
+      const wrap = document.getElementById('banner-text');
+      const mainEl = document.getElementById('banner-main');
+      const subEl = document.getElementById('banner-sub');
+      mainEl.textContent = main;
+      subEl.textContent = sub;
+      wrap.classList.remove('hidden', 'banner-pop');
+      void wrap.offsetWidth;
+      wrap.classList.add('banner-pop');
+    }
+
+    /*************************************************************************
+     * 10. 試合進行フロー（3秒タイマー・フライング判定・公式3本勝負・延長戦・練習モード）
+     *************************************************************************/
+    function applyModeUI() {
+      const isPractice = state.matchMode === 'practice';
+      const isPvp = state.matchMode === 'pvp';
+      if (!isPvp) cancelPairingListen();
+      clearTouchInputs();
+      document.getElementById('scoreboard-match').classList.toggle('hidden', isPractice);
+      document.getElementById('scoreboard-practice').classList.toggle('hidden', !isPractice);
+      document.getElementById('btn-hud-start').classList.toggle('hidden', isPractice);
+      document.getElementById('btn-hud-pairing').classList.toggle('hidden', !isPvp);
+      document.getElementById('pvp-pairing-box').classList.toggle('hidden', !isPvp);
+      document.getElementById('p2-controls-section').classList.toggle('hidden', !isPvp);
+      document.getElementById('cpu-info-box').classList.toggle('hidden', isPvp || isPractice);
+      document.getElementById('result-modal').classList.add('hidden');
+      lastPadSignature = '';
+
+      const map = {
+        'cpu-easy': 'CPU (易しい)',
+        'cpu-normal': 'CPU (普通)',
+        'cpu-hard': 'CPU (強い)',
+        'pvp': 'PLAYER 2',
+        'practice': 'ソロ練習'
+      };
+      document.getElementById('p2-label').textContent = map[state.matchMode];
+
+      state.flyingCountP1 = 0;
+      state.flyingCountP2 = 0;
+      state.pendingRestart = false;
+
+      if (isPractice) {
+        initAudio();
+        rollCpuSpeedScale();
+        resetRobotPositions();
+        state.phase = 'playing';
+        state.practiceRespawnTimer = 0;
+        showBanner('練習モード', '自由に操縦できます');
+      } else {
+        rollCpuSpeedScale();
+        resetRobotPositions();
+        state.phase = 'ready';
+      }
+      refreshCadPanelUI();
+      updateBannerPosition();
+    }
+
+    function startMatch(resetScores = true) {
+      if (state.matchMode === 'practice') {
+        resetRobotPositions();
+        state.phase = 'playing';
+        return;
+      }
+      initAudio();
+      document.getElementById('result-modal').classList.add('hidden');
+      if (resetScores) {
+        state.scoreP1 = 0;
+        state.scoreP2 = 0;
+        state.round = 1;
+        state.isOvertime = false;
+        state.timer = MATCH_DURATION;
+        state.flyingCountP1 = 0;
+        state.flyingCountP2 = 0;
+        rollCpuSpeedScale();
+      }
+      state.pendingRestart = false;
+      updateScoreUI();
+      resetRobotPositions();
+
+      cancelPairingListen();
+      const bindings = getGamepadInputs();
+      const rawP1 = getRawTankInput(bindings.p1, true, state.deadzone);
+      const rawP2 = state.matchMode === 'pvp'
+        ? getRawTankInput(bindings.p2, false, state.deadzoneP2)
+        : { L: 0, R: 0 };
+      state.flyingArmedP1 = Math.max(Math.abs(rawP1.L), Math.abs(rawP1.R)) < FLYING_INPUT_THRESHOLD;
+      state.flyingArmedP2 = Math.max(Math.abs(rawP2.L), Math.abs(rawP2.R)) < FLYING_INPUT_THRESHOLD;
+
+      state.phase = 'countdown';
+      state.countdownTimer = 0;
+      state.countdownStep = 0;
+      document.getElementById('btn-hud-start').classList.add('hidden');
+    }
+
+    function finishMatch(p1Won) {
+      state.phase = 'matchEnd';
+      clearTouchInputs();
+      document.getElementById('result-title').textContent = p1Won
+        ? 'PLAYER 1 勝利！'
+        : `${state.matchMode === 'pvp' ? 'PLAYER 2' : 'CPU'} 勝利！`;
+      document.getElementById('result-score').textContent = `${state.scoreP1} - ${state.scoreP2}`;
+      document.getElementById('result-modal').classList.remove('hidden');
+      document.getElementById('btn-hud-start').classList.remove('hidden');
+    }
+
+    function handleRoundWin(winnerId) {
+      if (state.phase !== 'playing') return;
+      state.phase = 'roundEnd';
+      state.roundEndTimer = 1.9;
+      state.flyingCountP1 = 0;
+      state.flyingCountP2 = 0;
+      state.pendingRestart = false;
+      playRingOutSound();
+
+      if (winnerId === 1) {
+        state.scoreP1++;
+        showBanner('有効！', 'PLAYER 1 の押し出し');
+      } else {
+        state.scoreP2++;
+        showBanner('有効！', `${state.matchMode === 'pvp' ? 'PLAYER 2' : 'CPU'} の押し出し`);
+      }
+      updateScoreUI();
+    }
+
+    function handleFlyingStart(offendingId) {
+      if (state.phase !== 'countdown') return;
+      playFoulSound();
+
+      if (offendingId === 1) {
+        state.flyingCountP1++;
+      } else {
+        state.flyingCountP2++;
+      }
+
+      const count = offendingId === 1 ? state.flyingCountP1 : state.flyingCountP2;
+      const offenderLabel = offendingId === 1 ? 'PLAYER 1' : 'PLAYER 2';
+      const winnerId = offendingId === 1 ? 2 : 1;
+      const winnerLabel = winnerId === 1 ? 'PLAYER 1' : (state.matchMode === 'pvp' ? 'PLAYER 2' : 'CPU');
+
+      if (count >= 2) {
+        state.flyingCountP1 = 0;
+        state.flyingCountP2 = 0;
+        state.pendingRestart = false;
+        state.phase = 'roundEnd';
+        state.roundEndTimer = 2.0;
+        if (winnerId === 1) {
+          state.scoreP1++;
+        } else {
+          state.scoreP2++;
+        }
+        updateScoreUI();
+        showBanner('フライング 2回目！', `${winnerLabel} に有効1本！`);
+      } else {
+        state.pendingRestart = true;
+        state.phase = 'roundEnd';
+        state.roundEndTimer = 1.6;
+        showBanner('フライング！', `${offenderLabel} 指導(1回目)・取り直し`);
+      }
+    }
+
+    function updateMatchLogic(dt, bindings) {
+      if (state.matchMode === 'practice') {
+        if (robot1.isOut) {
+          state.practiceRespawnTimer += dt;
+          if (state.practiceRespawnTimer >= 0.85) {
+            state.practiceRespawnTimer = 0;
+            resetRobotPositions();
+          }
+        }
+        return;
+      }
+
+      if (state.phase === 'countdown') {
+        const warnParts = [];
+        if (state.flyingCountP1 > 0) warnParts.push('1P 指導1回');
+        if (state.flyingCountP2 > 0) warnParts.push('2P 指導1回');
+        const warnNote = warnParts.length > 0 ? `（${warnParts.join(' / ')}）` : '（フライング注意）';
+
+        if (state.countdownStep === 0) {
+          state.countdownStep = 1;
+          showBanner('3', (state.isOvertime ? '延長戦！ ' : '構えて…') + warnNote);
+          playStartSignal(false);
+        } else if (state.countdownStep === 1 && state.countdownTimer >= 1.0) {
+          state.countdownStep = 2;
+          showBanner('2', '構えて…' + warnNote);
+          playStartSignal(false);
+        } else if (state.countdownStep === 2 && state.countdownTimer >= 2.0) {
+          state.countdownStep = 3;
+          showBanner('1', 'まもなく開始…' + warnNote);
+          playStartSignal(false);
+        } else if (state.countdownStep === 3 && state.countdownTimer >= 3.0) {
+          state.countdownStep = 4;
+          showBanner('GO!', 'のこった！勝負開始！');
+          playStartSignal(true);
+          state.phase = 'playing';
+          return;
+        }
+
+        const rawP1 = getRawTankInput(bindings.p1, true, state.deadzone);
+        const magP1 = Math.max(Math.abs(rawP1.L), Math.abs(rawP1.R));
+        if (!state.flyingArmedP1 && (magP1 < FLYING_INPUT_THRESHOLD * 0.7 || state.countdownTimer >= 0.85)) {
+          state.flyingArmedP1 = true;
+        }
+        if (state.flyingArmedP1 && state.countdownTimer >= 0.30 && magP1 >= FLYING_INPUT_THRESHOLD) {
+          handleFlyingStart(1);
+          return;
+        }
+
+        if (state.matchMode === 'pvp') {
+          const rawP2 = getRawTankInput(bindings.p2, false, state.deadzoneP2);
+          const magP2 = Math.max(Math.abs(rawP2.L), Math.abs(rawP2.R));
+          if (!state.flyingArmedP2 && (magP2 < FLYING_INPUT_THRESHOLD * 0.7 || state.countdownTimer >= 0.85)) {
+            state.flyingArmedP2 = true;
+          }
+          if (state.flyingArmedP2 && state.countdownTimer >= 0.30 && magP2 >= FLYING_INPUT_THRESHOLD) {
+            handleFlyingStart(2);
+            return;
+          }
+        }
+
+        state.countdownTimer += dt;
+      } else if (state.phase === 'playing') {
+        if (!state.isOvertime) {
+          state.timer -= dt;
+        }
+        if (robot1.isOut && !robot2.isOut) {
+          handleRoundWin(2);
+        } else if (robot2.isOut && !robot1.isOut) {
+          handleRoundWin(1);
+        } else if (robot1.isOut && robot2.isOut) {
+          state.phase = 'roundEnd';
+          state.roundEndTimer = 1.7;
+          state.flyingCountP1 = 0;
+          state.flyingCountP2 = 0;
+          state.pendingRestart = true;
+          showBanner('同時落ち', '取り直し');
+        } else if (!state.isOvertime && state.timer <= 0) {
+          if (state.scoreP1 > state.scoreP2) {
+            finishMatch(true);
+          } else if (state.scoreP2 > state.scoreP1) {
+            finishMatch(false);
+          } else {
+            state.isOvertime = true;
+            state.flyingCountP1 = 0;
+            state.flyingCountP2 = 0;
+            state.pendingRestart = false;
+            state.phase = 'roundEnd';
+            state.roundEndTimer = 1.8;
+            showBanner('延長戦！', '先に有効を取った方の勝利');
+            updateScoreUI();
+          }
+        }
+      } else if (state.phase === 'roundEnd') {
+        state.roundEndTimer -= dt;
+        if (state.roundEndTimer <= 0) {
+          if (state.pendingRestart) {
+            state.pendingRestart = false;
+            startMatch(false);
+          } else if (state.scoreP1 >= 2 || state.scoreP2 >= 2 || (state.isOvertime && state.scoreP1 !== state.scoreP2)) {
+            finishMatch(state.scoreP1 > state.scoreP2);
+          } else {
+            state.flyingCountP1 = 0;
+            state.flyingCountP2 = 0;
+            state.round++;
+            startMatch(false);
+          }
+        }
+      }
+    }
+
+    /*************************************************************************
+     * 11. 3D CAD データ読み込み（1P自機 / 2P・CPU敵機 対応・Fusion色設定・自動接地補正）
+     *************************************************************************/
+    function getRobotBySlot(slotId) {
+      return slotId === 2 ? robot2 : robot1;
+    }
+
+    function getSlotShortLabel(slotId) {
+      if (slotId === 2) return state.matchMode === 'pvp' ? '2P' : '敵機';
+      return '1P';
+    }
+
+    function getFileExt(name) {
+      const idx = name.lastIndexOf('.');
+      return idx >= 0 ? name.slice(idx + 1).toLowerCase() : '';
+    }
+
+    function normalizeAssetKey(nameOrUrl) {
+      let base = String(nameOrUrl || '').split('?')[0].split('#')[0];
+      base = base.replace(/\\/g, '/').split('/').pop();
+      try {
+        base = decodeURIComponent(base);
+      } catch (e) {
+        // そのまま使用
+      }
+      return base.trim().toLowerCase();
+    }
+
+    function mergeFilesByKey(existingFiles, newFiles) {
+      const map = new Map();
+      (existingFiles || []).forEach(f => map.set(normalizeAssetKey(f.name), f));
+      (newFiles || []).forEach(f => map.set(normalizeAssetKey(f.name), f));
+      return Array.from(map.values());
+    }
+
+    function revokeCadBlobUrls(slotId) {
+      const slot = cadSlots[slotId];
+      if (!slot) return;
+      slot.blobUrls.forEach(u => {
+        try { URL.revokeObjectURL(u); } catch (e) {}
+      });
+      slot.blobUrls = [];
+    }
+
+    function registerBlobMap(slotId, files, targetMap) {
+      const slot = cadSlots[slotId];
+      files.forEach(f => {
+        const key = normalizeAssetKey(f.name);
+        const url = URL.createObjectURL(f);
+        slot.blobUrls.push(url);
+        targetMap.set(key, { file: f, url });
+      });
+    }
+
+    function disposeCadObject(obj) {
+      if (!obj) return;
+      const disposedGeos = new Set();
+      const disposedMats = new Set();
+      const disposedTexs = new Set();
+      const texProps = [
+        'map', 'normalMap', 'roughnessMap', 'metalnessMap',
+        'emissiveMap', 'bumpMap', 'specularMap', 'alphaMap', 'aoMap'
+      ];
+      obj.traverse(child => {
+        if (!child.isMesh) return;
+        if (child.geometry && !disposedGeos.has(child.geometry)) {
+          disposedGeos.add(child.geometry);
+          child.geometry.dispose();
+        }
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach(m => {
+          if (!m || disposedMats.has(m)) return;
+          disposedMats.add(m);
+          texProps.forEach(prop => {
+            const tex = m[prop];
+            if (tex && tex.isTexture && !disposedTexs.has(tex)) {
+              disposedTexs.add(tex);
+              tex.dispose();
+            }
+          });
+          m.dispose();
+        });
+      });
+    }
+
+    function createCadLoadingManager(slotId, fileMap, missingList, token) {
+      const slot = cadSlots[slotId];
+      const manager = new THREE.LoadingManager();
+      manager.setURLModifier(url => {
+        if (/^(blob:|data:|https?:\/\/)/i.test(url)) return url;
+        const key = normalizeAssetKey(url);
+        if (fileMap.has(key)) {
+          return fileMap.get(key).url;
+        }
+        if (key && !missingList.includes(key)) {
+          missingList.push(key);
+        }
+        return WHITE_1PX_PNG;
+      });
+      manager.onLoad = () => {
+        if (slot.loadToken !== token || !slot.mesh) return;
+        applyCadMaterialSettings(slot.mesh, slot.format);
+        if (activeCadSlot === slotId) updateCadColorStatus();
+      };
+      return manager;
+    }
+
+    function applyCadMaterialSettings(obj, format) {
+      if (!obj) return;
+      const isGltf = (format === 'glb' || format === 'gltf');
+      const isStlOrFallback = (format === 'stl' || format === 'obj-nomtl');
+
+      obj.traverse(child => {
+        if (!child.isMesh || !child.material) return;
+        const hasVertexColors = Boolean(child.geometry && child.geometry.attributes && child.geometry.attributes.color);
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+
+        mats.forEach(m => {
+          if (!m) return;
+          if (!m.userData) m.userData = {};
+          if (m.userData.__origColor === undefined && m.color) {
+            m.userData.__origColor = m.color.clone();
+          }
+          if (m.userData.__origEmissive === undefined && m.emissive) {
+            m.userData.__origEmissive = m.emissive.clone();
+          }
+          if (m.userData.__origSide === undefined) {
+            m.userData.__origSide = m.side;
+          }
+          if (m.userData.__origVertexColors === undefined) {
+            m.userData.__origVertexColors = Boolean(m.vertexColors);
+          }
+
+          if (!isGltf && !isStlOrFallback) {
+            if (m.color && m.userData.__origColor) {
+              m.color.copy(m.userData.__origColor);
+              if (state.cadSrgbFix) m.color.convertSRGBToLinear();
+            }
+            if (m.emissive && m.userData.__origEmissive) {
+              m.emissive.copy(m.userData.__origEmissive);
+              if (state.cadSrgbFix) m.emissive.convertSRGBToLinear();
+            }
+          }
+
+          if (m.map && m.map.encoding !== THREE.sRGBEncoding) {
+            m.map.encoding = THREE.sRGBEncoding;
+            m.map.needsUpdate = true;
+          }
+          if (m.emissiveMap && m.emissiveMap.encoding !== THREE.sRGBEncoding) {
+            m.emissiveMap.encoding = THREE.sRGBEncoding;
+            m.emissiveMap.needsUpdate = true;
+          }
+
+          m.vertexColors = hasVertexColors ? true : m.userData.__origVertexColors;
+          m.side = state.cadDoubleSide ? THREE.DoubleSide : m.userData.__origSide;
+
+          if (typeof m.envMapIntensity === 'number') {
+            m.envMapIntensity = state.cadEnvIntensity;
+          }
+          if (m.transparent && m.opacity < 0.99) {
+            m.depthWrite = m.opacity > 0.5;
+          }
+          m.needsUpdate = true;
+        });
+      });
+    }
+
+    function applyCadMaterialSettingsAll() {
+      [1, 2].forEach(id => {
+        const slot = cadSlots[id];
+        if (slot.mesh) applyCadMaterialSettings(slot.mesh, slot.format);
+      });
+    }
+
+    function updateCadColorStatus() {
+      const el = document.getElementById('cad-color-status');
+      const slot = cadSlots[activeCadSlot];
+      if (!slot.mesh) {
+        el.classList.add('hidden');
+        return;
+      }
+      const matSet = new Set();
+      let texCount = 0;
+      let vcMeshes = 0;
+      slot.mesh.traverse(child => {
+        if (!child.isMesh) return;
+        if (child.geometry && child.geometry.attributes && child.geometry.attributes.color) {
+          vcMeshes++;
+        }
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach(m => {
+          if (!m) return;
+          if (!matSet.has(m)) {
+            matSet.add(m);
+            if (m.map) texCount++;
+          }
+        });
+      });
+
+      const fmtLabel = slot.format === 'obj-nomtl' ? 'OBJ' : (slot.format || 'CAD').toUpperCase();
+      const parts = [`対象: ${getSlotShortLabel(activeCadSlot)}`, `形式: ${fmtLabel}`, `マテリアル ${matSet.size}種`];
+      if (texCount > 0) parts.push(`テクスチャ ${texCount}枚`);
+      if (vcMeshes > 0) parts.push(`頂点カラー ${vcMeshes}件`);
+
+      let msg = parts.join(' / ');
+      if (slot.lastExtraNote) msg += `\n${slot.lastExtraNote}`;
+      if (slot.missingAssets.length > 0) {
+        msg += `\n⚠ 未添付参照: ${slot.missingAssets.join(', ')}`;
+      }
+      if (activeCadSlot === 2 && state.matchMode === 'practice') {
+        msg += '\n※ 練習モード中は敵機が非表示です（対戦モードで表示）';
+      }
+      el.textContent = msg;
+      el.style.whiteSpace = 'pre-line';
+      el.classList.remove('hidden');
+    }
+
+    function realignCadModel(slotId) {
+      const slot = cadSlots[slotId];
+      const robot = getRobotBySlot(slotId);
+      if (!slot || !slot.mesh || !robot) return;
+
+      const baseScale = 0.195 / Math.max(0.0001, slot.rawMaxDim);
+      const s = baseScale * slot.scale;
+
+      // ロボット本体の姿勢（yaw・浮上・傾斜）に影響されないローカル基準で計測
+      const savedPos = robot.mesh.position.clone();
+      const savedRot = robot.mesh.rotation.clone();
+      const savedScale = robot.mesh.scale.clone();
+
+      robot.mesh.position.set(0, 0, 0);
+      robot.mesh.rotation.set(0, 0, 0);
+      robot.mesh.scale.set(1, 1, 1);
+
+      slot.mesh.position.set(0, 0, 0);
+      slot.mesh.scale.setScalar(s);
+      slot.mesh.rotation.set(
+        THREE.MathUtils.degToRad(slot.rot.x),
+        THREE.MathUtils.degToRad(slot.rot.y),
+        THREE.MathUtils.degToRad(slot.rot.z)
+      );
+
+      robot.mesh.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(slot.mesh);
+      if (!box.isEmpty()) {
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+        slot.mesh.position.x -= center.x;
+        slot.mesh.position.z -= center.z;
+        slot.mesh.position.y -= box.min.y;
+        slot.mesh.position.y += slot.yOffsetMm * 0.001;
+      }
+
+      robot.mesh.position.copy(savedPos);
+      robot.mesh.rotation.copy(savedRot);
+      robot.mesh.scale.copy(savedScale);
+      robot.mesh.updateMatrixWorld(true);
+    }
+
+    function refreshCadPanelUI() {
+      const slot = cadSlots[activeCadSlot];
+      const otherSlotId = activeCadSlot === 1 ? 2 : 1;
+      const otherSlot = cadSlots[otherSlotId];
+      const isEnemyTab = activeCadSlot === 2;
+
+      const tab1 = document.getElementById('cad-tab-1');
+      const tab2 = document.getElementById('cad-tab-2');
+      tab1.className = !isEnemyTab
+        ? 'py-1.5 rounded-lg text-[11px] font-bold border border-sky-400 bg-sky-500/20 text-sky-300 flex items-center justify-center gap-1.5 transition'
+        : 'py-1.5 rounded-lg text-[11px] font-bold border border-slate-600 bg-slate-800/60 text-slate-300 flex items-center justify-center gap-1.5 transition';
+      tab2.className = isEnemyTab
+        ? 'py-1.5 rounded-lg text-[11px] font-bold border border-rose-400 bg-rose-500/20 text-rose-300 flex items-center justify-center gap-1.5 transition'
+        : 'py-1.5 rounded-lg text-[11px] font-bold border border-slate-600 bg-slate-800/60 text-slate-300 flex items-center justify-center gap-1.5 transition';
+
+      document.getElementById('cad-tab-dot-1').className = cadSlots[1].mesh
+        ? 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_5px_#34d399]'
+        : 'w-2 h-2 rounded-full bg-slate-500';
+      document.getElementById('cad-tab-dot-2').className = cadSlots[2].mesh
+        ? 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_5px_#34d399]'
+        : 'w-2 h-2 rounded-full bg-slate-500';
+
+      document.getElementById('btn-reset-cad').textContent = isEnemyTab
+        ? '標準に戻す (敵機)'
+        : '標準に戻す (1P)';
+
+      const targetNote = document.getElementById('cad-target-note');
+      targetNote.textContent = isEnemyTab ? '読込対象: 2P / CPU 敵機' : '読込対象: 1P 自機';
+      targetNote.className = isEnemyTab
+        ? 'font-semibold text-rose-300'
+        : 'font-semibold text-sky-300';
+
+      const dropzone = document.getElementById('cad-dropzone');
+      dropzone.className = isEnemyTab
+        ? 'border-2 border-dashed border-rose-500/50 rounded-xl p-2.5 text-center cursor-pointer hover:border-rose-400 transition bg-slate-900/50'
+        : 'border-2 border-dashed border-sky-500/50 rounded-xl p-2.5 text-center cursor-pointer hover:border-sky-400 transition bg-slate-900/50';
+      document.getElementById('cad-dropzone-title').textContent = isEnemyTab
+        ? '敵機へドラッグ＆ドロップ / 複数選択'
+        : '1P自機へドラッグ＆ドロップ / 複数選択';
+
+      const copyBtn = document.getElementById('btn-copy-cad');
+      if (slot.lastFiles.length > 0) {
+        copyBtn.disabled = false;
+        copyBtn.textContent = isEnemyTab ? '1Pにコピー' : '敵機にコピー';
+        copyBtn.className = isEnemyTab
+          ? 'px-2 py-0.5 rounded-md border border-sky-400/60 bg-sky-500/15 hover:bg-sky-500/30 text-sky-200 text-[9.5px] font-semibold transition'
+          : 'px-2 py-0.5 rounded-md border border-rose-400/60 bg-rose-500/15 hover:bg-rose-500/30 text-rose-200 text-[9.5px] font-semibold transition';
+      } else if (otherSlot.lastFiles.length > 0) {
+        copyBtn.disabled = false;
+        copyBtn.textContent = isEnemyTab ? '1Pからコピー' : '敵機からコピー';
+        copyBtn.className = 'px-2 py-0.5 rounded-md border border-amber-400/60 bg-amber-500/15 hover:bg-amber-500/30 text-amber-200 text-[9.5px] font-semibold transition';
+      } else {
+        copyBtn.disabled = true;
+        copyBtn.textContent = '他方へコピー';
+        copyBtn.className = 'px-2 py-0.5 rounded-md border border-slate-600 bg-slate-800/80 text-slate-400 text-[9.5px] font-semibold transition disabled:opacity-45 disabled:cursor-not-allowed';
+      }
+
+      const nameEl = document.getElementById('cad-filename');
+      if (slot.mesh && slot.filename) {
+        nameEl.textContent = `読込済(${getSlotShortLabel(activeCadSlot)}): ${slot.filename}`;
+        nameEl.classList.remove('hidden');
+      } else {
+        nameEl.classList.add('hidden');
+      }
+      updateCadColorStatus();
+
+      document.getElementById('slider-cad-scale').value = slot.scale;
+      document.getElementById('val-cad-scale').textContent = slot.scale.toFixed(2);
+      ['x', 'y', 'z'].forEach(a => {
+        document.getElementById(`slider-cad-r${a}`).value = slot.rot[a];
+        document.getElementById(`val-cad-r${a}`).textContent = slot.rot[a];
+      });
+      document.getElementById('slider-cad-yoff').value = slot.yOffsetMm;
+      document.getElementById('val-cad-yoff').textContent = `${slot.yOffsetMm} mm`;
+    }
+
+    function setActiveCadSlot(slotId) {
+      activeCadSlot = slotId === 2 ? 2 : 1;
+      refreshCadPanelUI();
+    }
+
+    function setCustomCadObject(slotId, obj, filename, format, extraNote = '') {
+      const slot = cadSlots[slotId];
+      const robot = getRobotBySlot(slotId);
+      if (robot.customMesh) {
+        robot.mesh.remove(robot.customMesh);
+        disposeCadObject(robot.customMesh);
+        robot.customMesh = null;
+        slot.mesh = null;
+      }
+
+      obj.traverse(child => {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+        }
+      });
+
+      slot.format = format;
+      slot.filename = filename;
+      slot.lastExtraNote = extraNote;
+      applyCadMaterialSettings(obj, format);
+
+      const rawBox = new THREE.Box3().setFromObject(obj);
+      const rawSize = new THREE.Vector3();
+      rawBox.getSize(rawSize);
+      slot.rawMaxDim = Math.max(rawSize.x, rawSize.y, rawSize.z, 0.001);
+
+      slot.mesh = obj;
+      robot.defaultMesh.visible = false;
+      robot.customMesh = obj;
+      robot.mesh.add(obj);
+
+      realignCadModel(slotId);
+      refreshCadPanelUI();
+      showBanner(`${getSlotShortLabel(slotId)} CAD読込完了`, filename);
+    }
+
+    function parseObjWithOptionalMtl(slotId, objText, objName, mtlFile, extraMap, token) {
+      const slot = cadSlots[slotId];
+      slot.missingAssets = [];
+      const manager = createCadLoadingManager(slotId, extraMap, slot.missingAssets, token);
+      const fallbackColorHex = slotId === 2 ? 0xe11d48 : 0x0284c7;
+
+      const runObjParse = materials => {
+        if (slot.loadToken !== token) return;
+        const objLoader = new THREE.OBJLoader(manager);
+        if (materials) {
+          objLoader.setMaterials(materials);
+        }
+        const obj = objLoader.parse(objText);
+        if (!materials) {
+          const fallbackMat = new THREE.MeshStandardMaterial({
+            color: srgbHex(fallbackColorHex), roughness: 0.3, metalness: 0.7
+          });
+          obj.traverse(child => {
+            if (child.isMesh) {
+              child.material = fallbackMat.clone();
+            }
+          });
+          setCustomCadObject(slotId, obj, objName, 'obj-nomtl', '※ .mtl を追加ドロップすると色情報を反映できます');
+        } else {
+          setCustomCadObject(slotId, obj, `${objName} + ${mtlFile.name}`, 'obj+mtl');
+        }
+      };
+
+      if (mtlFile) {
+        const mtlReader = new FileReader();
+        mtlReader.onload = ev => {
+          if (slot.loadToken !== token) return;
+          try {
+            const mtlLoader = new THREE.MTLLoader(manager);
+            const materials = mtlLoader.parse(ev.target.result, '');
+            materials.preload();
+            runObjParse(materials);
+          } catch (err) {
+            console.error('MTL読込エラー:', err);
+            showBanner('MTL読込エラー', 'ファイル内容を確認してください');
+            runObjParse(null);
+          }
+        };
+        mtlReader.readAsText(mtlFile);
+      } else {
+        runObjParse(null);
+      }
+    }
+
+    function pickMatchingMtl(objText, mtlFiles) {
+      if (!mtlFiles.length) return null;
+      const match = objText.match(/^\s*mtllib\s+(.+)$/mi);
+      if (match) {
+        const wanted = normalizeAssetKey(match[1]);
+        const found = mtlFiles.find(f => normalizeAssetKey(f.name) === wanted);
+        if (found) return found;
+      }
+      return mtlFiles[0];
+    }
+
+    function loadCadFiles(fileList, slotId = activeCadSlot) {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+      const slot = cadSlots[slotId];
+
+      const objFiles = files.filter(f => getFileExt(f.name) === 'obj');
+      const mtlFiles = files.filter(f => getFileExt(f.name) === 'mtl');
+      const imageFiles = files.filter(f => ['png', 'jpg', 'jpeg', 'webp'].includes(getFileExt(f.name)));
+      const threeMfFiles = files.filter(f => getFileExt(f.name) === '3mf');
+      const fbxFiles = files.filter(f => getFileExt(f.name) === 'fbx');
+      const glbFiles = files.filter(f => ['glb', 'gltf'].includes(getFileExt(f.name)));
+      const stlFiles = files.filter(f => getFileExt(f.name) === 'stl');
+
+      // 既に .obj 読込済みの状態で .mtl / テクスチャだけ後からドロップされた場合は再適用
+      if (!objFiles.length && !threeMfFiles.length && !fbxFiles.length && !glbFiles.length && !stlFiles.length) {
+        if ((mtlFiles.length || imageFiles.length) && slot.lastObjText) {
+          const token = ++slot.loadToken;
+          registerBlobMap(slotId, files, slot.lastObjExtraMap);
+          slot.lastFiles = mergeFilesByKey(slot.lastFiles, files);
+          const mtlFile = mtlFiles.length
+            ? pickMatchingMtl(slot.lastObjText, mtlFiles)
+            : slot.lastMtlFile;
+          slot.lastMtlFile = mtlFile || null;
+          parseObjWithOptionalMtl(slotId, slot.lastObjText, slot.lastObjName, mtlFile, slot.lastObjExtraMap, token);
+          return;
+        }
+        showBanner('モデル未検出', '.obj+.mtl / .3mf / .fbx / .glb を選択');
+        return;
+      }
+
+      const token = ++slot.loadToken;
+      revokeCadBlobUrls(slotId);
+      slot.missingAssets = [];
+      const fileMap = new Map();
+      registerBlobMap(slotId, files, fileMap);
+      slot.lastFiles = files;
+
+      // 1. OBJ (+ MTL / テクスチャ)
+      if (objFiles.length) {
+        const objFile = objFiles[0];
+        const reader = new FileReader();
+        reader.onload = e => {
+          if (slot.loadToken !== token) return;
+          const objText = e.target.result;
+          slot.lastObjText = objText;
+          slot.lastObjName = objFile.name;
+          slot.lastObjExtraMap = fileMap;
+          const mtlFile = pickMatchingMtl(objText, mtlFiles);
+          slot.lastMtlFile = mtlFile || null;
+          parseObjWithOptionalMtl(slotId, objText, objFile.name, mtlFile, fileMap, token);
+        };
+        reader.readAsText(objFile);
+        return;
+      }
+
+      slot.lastObjText = null;
+      slot.lastObjName = '';
+      slot.lastObjExtraMap = new Map();
+      slot.lastMtlFile = null;
+
+      // 2. GLB / GLTF
+      if (glbFiles.length) {
+        const glbFile = glbFiles[0];
+        const ext = getFileExt(glbFile.name);
+        const manager = createCadLoadingManager(slotId, fileMap, slot.missingAssets, token);
+        const reader = new FileReader();
+        reader.onload = e => {
+          if (slot.loadToken !== token) return;
+          try {
+            const loader = new THREE.GLTFLoader(manager);
+            loader.parse(e.target.result, '', gltf => {
+              if (slot.loadToken !== token) return;
+              setCustomCadObject(slotId, gltf.scene, glbFile.name, ext, 'PBRマテリアルをそのまま適用');
+            }, err => {
+              console.error('GLTF読込エラー:', err);
+              showBanner('読込エラー', 'GLB/GLTF形式を確認してください');
+            });
+          } catch (err) {
+            console.error('GLTF読込エラー:', err);
+            showBanner('読込エラー', 'GLB/GLTF形式を確認してください');
+          }
+        };
+        reader.readAsArrayBuffer(glbFile);
+        return;
+      }
+
+      // 3. 3MF
+      if (threeMfFiles.length) {
+        if (typeof THREE.ThreeMFLoader !== 'function') {
+          showBanner('3MFローダー未読込', '通信環境を確認するか .OBJ+.MTL を使用');
+          return;
+        }
+        const tmfFile = threeMfFiles[0];
+        const manager = createCadLoadingManager(slotId, fileMap, slot.missingAssets, token);
+        const reader = new FileReader();
+        reader.onload = e => {
+          if (slot.loadToken !== token) return;
+          try {
+            const loader = new THREE.ThreeMFLoader(manager);
+            const obj = loader.parse(e.target.result);
+            setCustomCadObject(slotId, obj, tmfFile.name, '3mf', '※ 色が単色の場合はFusion側の物理マテリアルを確認');
+          } catch (err) {
+            console.error('3MF読込エラー:', err);
+            showBanner('3MF読込エラー', '.OBJ + .MTL での書き出しもご検討ください');
+          }
+        };
+        reader.readAsArrayBuffer(tmfFile);
+        return;
+      }
+
+      // 4. FBX
+      if (fbxFiles.length) {
+        if (typeof THREE.FBXLoader !== 'function') {
+          showBanner('FBXローダー未読込', '通信環境を確認するか .OBJ+.MTL を使用');
+          return;
+        }
+        const fbxFile = fbxFiles[0];
+        const manager = createCadLoadingManager(slotId, fileMap, slot.missingAssets, token);
+        const reader = new FileReader();
+        reader.onload = e => {
+          if (slot.loadToken !== token) return;
+          try {
+            const loader = new THREE.FBXLoader(manager);
+            const obj = loader.parse(e.target.result, '');
+            setCustomCadObject(slotId, obj, fbxFile.name, 'fbx');
+          } catch (err) {
+            console.error('FBX読込エラー:', err);
+            showBanner('FBX読込エラー', '形式を確認するか .OBJ+.MTL を使用');
+          }
+        };
+        reader.readAsArrayBuffer(fbxFile);
+        return;
+      }
+
+      // 5. STL（単色）
+      if (stlFiles.length) {
+        const stlFile = stlFiles[0];
+        const fallbackColorHex = slotId === 2 ? 0xe11d48 : 0x0284c7;
+        const reader = new FileReader();
+        reader.onload = e => {
+          if (slot.loadToken !== token) return;
+          const loader = new THREE.STLLoader();
+          const geometry = loader.parse(e.target.result);
+          const mat = new THREE.MeshStandardMaterial({
+            color: srgbHex(fallbackColorHex), roughness: 0.3, metalness: 0.7
+          });
+          setCustomCadObject(slotId, new THREE.Mesh(geometry, mat), stlFile.name, 'stl', '※ STL形式は色情報を保持しません');
+        };
+        reader.readAsArrayBuffer(stlFile);
+      }
+    }
+
+    function handleCopyCadButton() {
+      const otherSlotId = activeCadSlot === 1 ? 2 : 1;
+      const activeSlot = cadSlots[activeCadSlot];
+      const otherSlot = cadSlots[otherSlotId];
+
+      if (activeSlot.lastFiles.length > 0) {
+        otherSlot.scale = activeSlot.scale;
+        otherSlot.rot = { ...activeSlot.rot };
+        otherSlot.yOffsetMm = activeSlot.yOffsetMm;
+        loadCadFiles(activeSlot.lastFiles, otherSlotId);
+        refreshCadPanelUI();
+      } else if (otherSlot.lastFiles.length > 0) {
+        activeSlot.scale = otherSlot.scale;
+        activeSlot.rot = { ...otherSlot.rot };
+        activeSlot.yOffsetMm = otherSlot.yOffsetMm;
+        loadCadFiles(otherSlot.lastFiles, activeCadSlot);
+        refreshCadPanelUI();
+      }
+    }
+
+    function resetCadModel(slotId = activeCadSlot) {
+      const slot = cadSlots[slotId];
+      const robot = getRobotBySlot(slotId);
+      slot.loadToken++;
+      if (robot.customMesh) {
+        robot.mesh.remove(robot.customMesh);
+        disposeCadObject(robot.customMesh);
+        robot.customMesh = null;
+        slot.mesh = null;
+      }
+      revokeCadBlobUrls(slotId);
+      slot.format = '';
+      slot.filename = '';
+      slot.lastObjText = null;
+      slot.lastObjName = '';
+      slot.lastObjExtraMap = new Map();
+      slot.lastMtlFile = null;
+      slot.lastFiles = [];
+      slot.missingAssets = [];
+      slot.lastExtraNote = '';
+      robot.defaultMesh.visible = true;
+      document.getElementById('cad-file-input').value = '';
+      refreshCadPanelUI();
+    }
+
+    function syncCadRotSliders() {
+      const slot = cadSlots[activeCadSlot];
+      ['x', 'y', 'z'].forEach(a => {
+        document.getElementById(`slider-cad-r${a}`).value = slot.rot[a];
+        document.getElementById(`val-cad-r${a}`).textContent = slot.rot[a];
+      });
+      realignCadModel(activeCadSlot);
+    }
+
+    /*************************************************************************
+     * 12. UIイベント配線
+     *************************************************************************/
+    function bindUIEvents() {
+      window.addEventListener('keydown', e => {
+        if (state.pairingListenTarget !== null && !e.repeat) {
+          if (handlePairingKeyCapture(e)) return;
+        }
+        keys[e.code] = true;
+        const tag = document.activeElement ? document.activeElement.tagName : '';
+        if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
+          e.preventDefault();
+        }
+        if (e.code === 'KeyC' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') cycleCameraMode();
+        if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+          if (tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA' && tag !== 'BUTTON') {
+            if (state.matchMode !== 'practice' && (state.phase === 'ready' || state.phase === 'matchEnd')) {
+              e.preventDefault();
+              initAudio();
+              startMatch(true);
+            }
+          }
+        }
+      });
+      window.addEventListener('gamepadconnected', () => {
+        lastPadSignature = '';
+        getGamepadInputs();
+      });
+      window.addEventListener('gamepaddisconnected', e => {
+        if (e && e.gamepad) prevCirclePressed.delete(e.gamepad.index);
+        lastPadSignature = '';
+        getGamepadInputs();
+      });
+      window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+      const panel = document.getElementById('settings-panel');
+      document.getElementById('btn-toggle-panel').addEventListener('click', () => {
+        state.panelOpen = !state.panelOpen;
+        if (state.panelOpen) clearTouchInputs();
+        panel.style.transform = state.panelOpen ? 'translateX(0)' : 'translateX(-120%)';
+      });
+      document.getElementById('btn-close-panel').addEventListener('click', () => {
+        state.panelOpen = false;
+        panel.style.transform = 'translateX(-120%)';
+      });
+
+      document.getElementById('select-match-mode').addEventListener('change', e => {
+        state.matchMode = e.target.value;
+        applyModeUI();
+      });
+
+      const openPairingPanel = () => {
+        if (state.matchMode !== 'pvp') return;
+        state.panelOpen = true;
+        panel.style.transform = 'translateX(0)';
+        const box = document.getElementById('pvp-pairing-box');
+        if (box) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      };
+      document.getElementById('btn-hud-pairing').addEventListener('click', openPairingPanel);
+      document.getElementById('gamepad-status').addEventListener('click', openPairingPanel);
+
+      document.getElementById('select-pair-p1').addEventListener('change', e => {
+        assignPairedDevice(1, e.target.value);
+      });
+      document.getElementById('select-pair-p2').addEventListener('change', e => {
+        assignPairedDevice(2, e.target.value);
+      });
+      document.getElementById('btn-pair-listen-1').addEventListener('click', () => startPairingListen(1));
+      document.getElementById('btn-pair-listen-2').addEventListener('click', () => startPairingListen(2));
+      document.getElementById('btn-pair-listen-cancel').addEventListener('click', cancelPairingListen);
+
+      document.getElementById('btn-pair-swap').addEventListener('click', () => {
+        const gpInfo = getConnectedGamepads();
+        const cur = resolvePlayerBindings(gpInfo);
+        if (state.pairingP1 === 'auto' && state.pairingP2 === 'auto' && cur.p1.id !== cur.p2.id) {
+          state.pairingP1 = cur.p2.id;
+          state.pairingP2 = cur.p1.id;
+        } else {
+          const tmp = state.pairingP1;
+          state.pairingP1 = state.pairingP2;
+          state.pairingP2 = tmp;
+        }
+        lastPadSignature = '';
+        const updated = resolvePlayerBindings(gpInfo);
+        refreshPairingUI(gpInfo, updated);
+        updateGamepadStatusUI(gpInfo, updated);
+      });
+
+      document.getElementById('btn-pair-reset').addEventListener('click', () => {
+        cancelPairingListen();
+        state.pairingP1 = 'auto';
+        state.pairingP2 = 'auto';
+        lastPadSignature = '';
+        getGamepadInputs();
+      });
+
+      document.getElementById('btn-pair-preset-pad-kb').addEventListener('click', () => {
+        cancelPairingListen();
+        const gpInfo = getConnectedGamepads();
+        state.pairingP1 = gpInfo.list[0] ? `pad:${gpInfo.list[0].index}` : 'pad:0';
+        state.pairingP2 = 'kb-full';
+        lastPadSignature = '';
+        getGamepadInputs();
+      });
+
+      document.getElementById('btn-pair-preset-kb-pad').addEventListener('click', () => {
+        cancelPairingListen();
+        const gpInfo = getConnectedGamepads();
+        state.pairingP1 = 'kb-full';
+        state.pairingP2 = gpInfo.list[0] ? `pad:${gpInfo.list[0].index}` : 'pad:0';
+        lastPadSignature = '';
+        getGamepadInputs();
+      });
+
+      document.getElementById('btn-pair-preset-kb2').addEventListener('click', () => {
+        cancelPairingListen();
+        state.pairingP1 = 'kb-left';
+        state.pairingP2 = 'kb-right';
+        lastPadSignature = '';
+        getGamepadInputs();
+      });
+
+      document.getElementById('btn-pair-preset-pads').addEventListener('click', () => {
+        cancelPairingListen();
+        const gpInfo = getConnectedGamepads();
+        state.pairingP1 = gpInfo.list[0] ? `pad:${gpInfo.list[0].index}` : 'pad:0';
+        state.pairingP2 = gpInfo.list[1] ? `pad:${gpInfo.list[1].index}` : 'pad:1';
+        lastPadSignature = '';
+        getGamepadInputs();
+      });
+
+      document.getElementById('btn-pair-fix-conflict').addEventListener('click', () => {
+        cancelPairingListen();
+        const gpInfo = getConnectedGamepads();
+        const cur = resolvePlayerBindings(gpInfo);
+        if (kbDevicesOverlap(cur.p1.id, cur.p2.id)) {
+          state.pairingP1 = 'kb-left';
+          state.pairingP2 = 'kb-right';
+        } else {
+          state.pairingP1 = 'auto';
+          state.pairingP2 = 'auto';
+        }
+        lastPadSignature = '';
+        getGamepadInputs();
+      });
+
+      document.getElementById('chk-show-cpu-path').addEventListener('change', e => {
+        state.showCpuPath = e.target.checked;
+        updateCpuPathOverlay();
+      });
+
+      document.getElementById('btn-practice-reset').addEventListener('click', () => {
+        resetRobotPositions();
+        state.practiceRespawnTimer = 0;
+      });
+
+      document.getElementById('chk-pwm-enabled').addEventListener('change', e => {
+        state.pwmEnabled = e.target.checked;
+      });
+
+      document.getElementById('chk-invert-steer').addEventListener('change', e => {
+        state.invertSteer = e.target.checked;
+      });
+
+      document.getElementById('slider-player-speed').addEventListener('input', e => {
+        state.playerSpeedScale = parseFloat(e.target.value);
+        document.getElementById('val-player-speed').textContent = `${state.playerSpeedScale.toFixed(2)}x`;
+      });
+
+
+      document.getElementById('slider-deadzone').addEventListener('input', e => {
+        state.deadzone = parseFloat(e.target.value);
+        document.getElementById('val-deadzone').textContent = state.deadzone.toFixed(2);
+      });
+
+      document.getElementById('chk-pwm-enabled-p2').addEventListener('change', e => {
+        state.pwmEnabledP2 = e.target.checked;
+      });
+
+      document.getElementById('chk-invert-steer-p2').addEventListener('change', e => {
+        state.invertSteerP2 = e.target.checked;
+      });
+
+      document.getElementById('slider-player2-speed').addEventListener('input', e => {
+        state.player2SpeedScale = parseFloat(e.target.value);
+        document.getElementById('val-player2-speed').textContent = `${state.player2SpeedScale.toFixed(2)}x`;
+      });
+
+      document.getElementById('slider-deadzone-p2').addEventListener('input', e => {
+        state.deadzoneP2 = parseFloat(e.target.value);
+        document.getElementById('val-deadzone-p2').textContent = state.deadzoneP2.toFixed(2);
+      });
+
+      document.getElementById('btn-copy-p1-ctrl').addEventListener('click', () => {
+        state.pwmEnabledP2 = state.pwmEnabled;
+        state.invertSteerP2 = state.invertSteer;
+        state.player2SpeedScale = state.playerSpeedScale;
+        state.deadzoneP2 = state.deadzone;
+
+        document.getElementById('chk-pwm-enabled-p2').checked = state.pwmEnabledP2;
+        document.getElementById('chk-invert-steer-p2').checked = state.invertSteerP2;
+        document.getElementById('slider-player2-speed').value = state.player2SpeedScale;
+        document.getElementById('val-player2-speed').textContent = `${state.player2SpeedScale.toFixed(2)}x`;
+        document.getElementById('slider-deadzone-p2').value = state.deadzoneP2;
+        document.getElementById('val-deadzone-p2').textContent = state.deadzoneP2.toFixed(2);
+      });
+
+      document.getElementById('btn-camera-cycle').addEventListener('click', cycleCameraMode);
+      document.querySelectorAll('.cam-btn').forEach(btn => {
+        btn.addEventListener('click', () => setCameraMode(btn.dataset.cam));
+      });
+
+      document.getElementById('btn-audio-toggle').addEventListener('click', e => {
+        initAudio();
+        state.audioEnabled = !state.audioEnabled;
+        e.currentTarget.textContent = state.audioEnabled ? '🔊' : '🔇';
+      });
+
+      document.getElementById('btn-start-match').addEventListener('click', () => startMatch(true));
+      document.getElementById('btn-hud-start').addEventListener('click', () => startMatch(true));
+      document.getElementById('btn-rematch').addEventListener('click', () => startMatch(true));
+
+      document.getElementById('cad-tab-1').addEventListener('click', () => setActiveCadSlot(1));
+      document.getElementById('cad-tab-2').addEventListener('click', () => setActiveCadSlot(2));
+      document.getElementById('btn-copy-cad').addEventListener('click', handleCopyCadButton);
+
+      const dropzone = document.getElementById('cad-dropzone');
+      const fileInput = document.getElementById('cad-file-input');
+      dropzone.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', e => {
+        loadCadFiles(e.target.files, activeCadSlot);
+        e.target.value = '';
+      });
+
+      ['dragenter', 'dragover'].forEach(evt => {
+        dropzone.addEventListener(evt, e => {
+          e.preventDefault();
+          dropzone.classList.add(activeCadSlot === 2 ? 'drop-active-enemy' : 'drop-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach(evt => {
+        dropzone.addEventListener(evt, e => {
+          e.preventDefault();
+          dropzone.classList.remove('drop-active', 'drop-active-enemy');
+        });
+      });
+      dropzone.addEventListener('drop', e => {
+        if (e.dataTransfer.files && e.dataTransfer.files.length) {
+          loadCadFiles(e.dataTransfer.files, activeCadSlot);
+        }
+      });
+
+      document.getElementById('btn-reset-cad').addEventListener('click', () => resetCadModel(activeCadSlot));
+
+      document.getElementById('chk-cad-srgb').addEventListener('change', e => {
+        state.cadSrgbFix = e.target.checked;
+        applyCadMaterialSettingsAll();
+      });
+      document.getElementById('chk-cad-doubleside').addEventListener('change', e => {
+        state.cadDoubleSide = e.target.checked;
+        applyCadMaterialSettingsAll();
+      });
+      document.getElementById('slider-cad-env').addEventListener('input', e => {
+        state.cadEnvIntensity = parseFloat(e.target.value);
+        document.getElementById('val-cad-env').textContent = state.cadEnvIntensity.toFixed(2);
+        applyCadMaterialSettingsAll();
+      });
+
+      document.getElementById('btn-cad-zup').addEventListener('click', () => {
+        cadSlots[activeCadSlot].rot = { x: -90, y: 0, z: 0 };
+        syncCadRotSliders();
+      });
+      document.getElementById('btn-cad-rot-reset').addEventListener('click', () => {
+        cadSlots[activeCadSlot].rot = { x: 0, y: 0, z: 0 };
+        syncCadRotSliders();
+      });
+      ['x', 'y', 'z'].forEach(axis => {
+        document.getElementById(`btn-cad-r${axis}90`).addEventListener('click', () => {
+          const slot = cadSlots[activeCadSlot];
+          let next = slot.rot[axis] + 90;
+          if (next > 180) next -= 360;
+          slot.rot[axis] = next;
+          syncCadRotSliders();
+        });
+      });
+
+      document.getElementById('slider-cad-scale').addEventListener('input', e => {
+        const slot = cadSlots[activeCadSlot];
+        slot.scale = parseFloat(e.target.value);
+        document.getElementById('val-cad-scale').textContent = slot.scale.toFixed(2);
+        realignCadModel(activeCadSlot);
+      });
+      ['rx', 'ry', 'rz'].forEach(axis => {
+        document.getElementById(`slider-cad-${axis}`).addEventListener('input', e => {
+          const slot = cadSlots[activeCadSlot];
+          const deg = parseInt(e.target.value, 10);
+          slot.rot[axis[1]] = deg;
+          document.getElementById(`val-cad-${axis}`).textContent = deg;
+          realignCadModel(activeCadSlot);
+        });
+      });
+      document.getElementById('slider-cad-yoff').addEventListener('input', e => {
+        const slot = cadSlots[activeCadSlot];
+        slot.yOffsetMm = parseInt(e.target.value, 10);
+        document.getElementById('val-cad-yoff').textContent = `${slot.yOffsetMm} mm`;
+        realignCadModel(activeCadSlot);
+      });
+
+      document.getElementById('btn-touch-toggle').addEventListener('click', () => {
+        state.touchMode = state.touchActive ? 'off' : 'on';
+        updateTouchControlsUI();
+      });
+      document.getElementById('select-touch-mode').addEventListener('change', e => {
+        state.touchMode = e.target.value;
+        updateTouchControlsUI();
+      });
+      window.addEventListener('orientationchange', () => {
+        setTimeout(onWindowResize, 120);
+      });
+      bindTouchControlEvents();
+
+      document.getElementById('btn-camera-zoom-reset').addEventListener('click', () => setCameraZoom(1.0));
+      document.getElementById('slider-camera-zoom').addEventListener('input', e => {
+        setCameraZoom(parseFloat(e.target.value));
+      });
+      document.getElementById('btn-camera-elev-reset').addEventListener('click', () => setCameraElevOffset(0));
+      document.getElementById('slider-camera-elev').addEventListener('input', e => {
+        setCameraElevOffset(parseFloat(e.target.value));
+      });
+      document.getElementById('btn-camera-pan-y-reset').addEventListener('click', () => setCameraPanY(0));
+      document.getElementById('slider-camera-pan-y').addEventListener('input', e => {
+        setCameraPanY(parseFloat(e.target.value));
+      });
+    }
+
+    function setCameraMode(mode) {
+      const validMode = mode === 'side' ? 'side' : 'rc';
+      state.cameraMode = validMode;
+      const labels = { rc: 'RC視点', side: 'サイド' };
+      document.getElementById('camera-label').textContent = labels[validMode];
+      document.querySelectorAll('.cam-btn').forEach(btn => {
+        btn.className = btn.dataset.cam === validMode
+          ? 'cam-btn py-1.5 rounded-lg text-[11px] font-bold border border-sky-400 bg-sky-500/20 text-sky-300'
+          : 'cam-btn py-1.5 rounded-lg text-[11px] font-bold border border-slate-600 bg-slate-800/60 text-slate-300';
+      });
+    }
+
+    function cycleCameraMode() {
+      const order = ['rc', 'side'];
+      const next = order[(order.indexOf(state.cameraMode) + 1) % order.length];
+      setCameraMode(next);
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      updateTouchControlsUI();
+      updateBannerPosition();
+    }
+
+    /*************************************************************************
+     * 13. メインアニメーションループ（6サブステップ物理）
+     *************************************************************************/
+    let lastTime = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.04, (now - lastTime) / 1000 || 0.016);
+      lastTime = now;
+
+      const gpInfo = getConnectedGamepads();
+      if (state.pairingListenTarget !== null) {
+        pollPairingListen(gpInfo);
+      }
+      const bindings = resolvePlayerBindings(gpInfo);
+      updateGamepadStatusUI(gpInfo, bindings);
+      refreshPairingUI(gpInfo, bindings);
+      handleGamepadStartButton(bindings);
+
+      if (state.phase === 'playing') {
+        const p1In = computePlayerInput(bindings.p1, true);
+        robot1.inputL = p1In.L;
+        robot1.inputR = p1In.R;
+
+        if (state.matchMode === 'practice') {
+          robot2.inputL = 0;
+          robot2.inputR = 0;
+        } else if (state.matchMode === 'pvp') {
+          const p2In = computePlayerInput(bindings.p2, false);
+          robot2.inputL = p2In.L;
+          robot2.inputR = p2In.R;
+        } else {
+          const aiIn = computeAIInput(robot2, robot1, dt);
+          robot2.inputL = aiIn.L;
+          robot2.inputR = aiIn.R;
+        }
+      } else {
+        robot1.inputL = 0; robot1.inputR = 0;
+        robot2.inputL = 0; robot2.inputR = 0;
+      }
+
+      const subDt = dt / SUBSTEPS;
+      for (let s = 0; s < SUBSTEPS; s++) {
+        stepRobotPhysics(robot1, subDt);
+        if (state.matchMode !== 'practice') {
+          stepRobotPhysics(robot2, subDt);
+          resolveOBBCollision(robot1, robot2);
+        }
+      }
+
+      syncRobotMeshes();
+      updateCpuPathOverlay();
+      updateMatchLogic(dt, bindings);
+      updateSparks(dt);
+      updateCamera(dt);
+      updateMotorSound(robot1, robot2);
+      updateHUD();
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initThree();
+      bindUIEvents();
+      applyModeUI();
+      refreshCadPanelUI();
+      updateScoreUI();
+      updateTouchControlsUI();
+      updateCameraZoomUI();
+      updateCameraVerticalUI();
+      updateBannerPosition();
+      if (window.innerWidth < 768 || window.innerHeight < 560) {
+        state.panelOpen = false;
+        document.getElementById('settings-panel').style.transform = 'translateX(-120%)';
+      }
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
