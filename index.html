@@ -846,9 +846,15 @@
       <div class="text-xs font-bold tracking-widest text-amber-400 mb-1">MATCH FINISHED</div>
       <h3 id="result-title" class="text-3xl font-black text-white mb-2">PLAYER 1 勝利！</h3>
       <p id="result-score" class="font-digital text-xl text-slate-200 mb-6">2 - 0</p>
-      <div class="flex gap-3">
-        <button id="btn-rematch" class="flex-1 py-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-black text-sm shadow-lg transition">
+      <div class="flex flex-col gap-2.5">
+        <button id="btn-rematch" class="w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white font-black text-sm shadow-lg transition">
           リマッチ (〇 / Enter)
+        </button>
+        <button id="btn-share-twitter" type="button" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-600/80 text-white font-bold text-sm shadow-lg transition flex items-center justify-center gap-2">
+          <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+          </svg>
+          <span>結果を X (Twitter) で共有</span>
         </button>
       </div>
     </div>
@@ -897,7 +903,7 @@
 
   <script>
     /*************************************************************************
-     * 1. 全日本ロボット相撲大会（3kgクラス・ラジコン型）公式規格定数
+     * 1. ロボット相撲大会（3kgクラス・ラジコン型）公式規格定数
      *    1.0 Three.js 単位 = 1.0 m
      *************************************************************************/
     const DOHYO_RADIUS = 0.77;         // 直径 1.54m (半径 0.77m)
@@ -3479,6 +3485,43 @@
       document.getElementById('btn-hud-start').classList.remove('hidden');
     }
 
+    const GAME_PUBLIC_URL = 'https://poohdennsi.github.io/robot-sumo-RCgame/';
+
+    function getMatchResultMeta() {
+      const modeMap = {
+        'cpu-easy': 'CPU対戦（易しい）',
+        'cpu-normal': 'CPU対戦（普通）',
+        'cpu-hard': 'CPU対戦（強い）',
+        'pvp': '2Pローカル対戦'
+      };
+      const modeLabel = modeMap[state.matchMode] || '対戦';
+      const p1Won = state.scoreP1 > state.scoreP2;
+      const p2Name = state.matchMode === 'pvp' ? 'PLAYER 2' : 'CPU';
+      const winnerLabel = p1Won ? 'PLAYER 1 勝利！' : `${p2Name} 勝利！`;
+      const overtimeNote = state.isOvertime ? '（延長戦）' : '';
+      return { modeLabel, p1Won, p2Name, winnerLabel, overtimeNote };
+    }
+    function shareResultToTwitter() {
+      const meta = getMatchResultMeta();
+      const opponentMap = {
+        'cpu-easy': 'CPU（易しい）',
+        'cpu-normal': 'CPU（普通）',
+        'cpu-hard': 'CPU（強い）',
+        'pvp': 'PLAYER 2'
+      };
+      const opponentName = opponentMap[state.matchMode] || meta.p2Name;
+      const resultVerb = meta.p1Won ? '勝ちました！' : '負けました…';
+
+      const text = [
+        `ロボット相撲 3D シミュレーター (3kg RC型)`,
+        `${state.scoreP1}対${state.scoreP2}で${opponentName}に${resultVerb}${meta.overtimeNote}`,
+        GAME_PUBLIC_URL
+      ].join('\n');
+
+      const shareUrl = `https://x.com/intent/post?text=${encodeURIComponent(text)}`;
+      window.open(shareUrl, '_blank', 'noopener,noreferrer');
+    }
+
     function handleRoundWin(winnerId) {
       if (state.phase !== 'playing') return;
       state.phase = 'roundEnd';
@@ -4508,6 +4551,7 @@
       document.getElementById('btn-start-match').addEventListener('click', () => startMatch(true));
       document.getElementById('btn-hud-start').addEventListener('click', () => startMatch(true));
       document.getElementById('btn-rematch').addEventListener('click', () => startMatch(true));
+      document.getElementById('btn-share-twitter').addEventListener('click', shareResultToTwitter);
 
       document.getElementById('cad-tab-1').addEventListener('click', () => setActiveCadSlot(1));
       document.getElementById('cad-tab-2').addEventListener('click', () => setActiveCadSlot(2));
