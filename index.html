@@ -237,6 +237,82 @@
       box-shadow: 0 0 18px rgba(251, 191, 36, 0.7);
     }
 
+    /* タッチ操作タイプ切替（button / stick） */
+    .touch-stick-wrap {
+      display: none;
+      position: relative;
+      height: 144px;
+      border-radius: 20px;
+      background: rgba(12, 18, 32, 0.56);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 2px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42), inset 0 0 18px rgba(15, 23, 42, 0.7);
+      pointer-events: none;
+      overflow: hidden;
+    }
+    body.touch-style-stick .touch-btn {
+      display: none;
+    }
+    body.touch-style-stick .touch-stick-wrap {
+      display: block;
+    }
+    .touch-stick-centerline {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      top: 50%;
+      height: 2px;
+      background: rgba(148, 163, 184, 0.45);
+      transform: translateY(-50%);
+      pointer-events: none;
+    }
+    .touch-stick-fill {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 0;
+      background: rgba(56, 189, 248, 0.32);
+      pointer-events: none;
+    }
+    .touch-stick-fill.is-rev {
+      background: rgba(251, 191, 36, 0.32);
+    }
+    .touch-stick-thumb {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 58px;
+      height: 36px;
+      border-radius: 12px;
+      transform: translate(-50%, -50%);
+      background: rgba(56, 189, 248, 0.85);
+      border: 2px solid #bae6fd;
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Orbitron', 'Inter', sans-serif;
+      font-size: 10px;
+      font-weight: 800;
+      color: #082f49;
+      pointer-events: none;
+      transition: background-color 0.08s ease, border-color 0.08s ease, box-shadow 0.08s ease;
+    }
+    .touch-stick-thumb.is-rev {
+      background: rgba(251, 191, 36, 0.88);
+      border-color: #fef3c7;
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.65);
+      color: #451a03;
+    }
+    .touch-stick-thumb.is-idle {
+      background: rgba(100, 116, 139, 0.72);
+      border-color: rgba(203, 213, 225, 0.7);
+      box-shadow: none;
+      color: #f8fafc;
+    }
+
     /* タッチUI表示中：左右ボタンと干渉しないよう試合開始ボタンを中央配置 */
     body.touch-ui-active footer {
       left: calc(env(safe-area-inset-left, 0px) + 112px) !important;
@@ -351,6 +427,9 @@
       .touch-btn {
         height: 60px;
         border-radius: 14px;
+      }
+      .touch-stick-wrap {
+        height: 126px;
       }
       .touch-btn .touch-arrow { font-size: 18px; }
       body.touch-ui-active footer {
@@ -497,6 +576,7 @@
         <option value="cpu-easy">CPU対戦（易しい）</option>
         <option value="cpu-normal" selected>CPU対戦（普通）</option>
         <option value="cpu-hard">CPU対戦（強い）</option>
+        <option value="cpu-veryhard">CPU対戦（めっちゃつよい）</option>
         <option value="pvp">2Pローカル対戦（ペアリング設定可）</option>
         <option value="practice">操作練習（ソロ・敵なし）</option>
       </select>
@@ -577,24 +657,6 @@
         <!-- 現在の割当・操作キー案内 -->
         <div id="pair-summary" class="text-[9.5px] text-slate-300 bg-slate-950/60 border border-slate-700/60 rounded-lg px-2 py-1.5 leading-relaxed whitespace-pre-line"></div>
       </div>
-
-      <div id="cpu-info-box" class="space-y-1.5">
-        <label class="flex items-center justify-between bg-slate-900/70 border border-slate-700/80 rounded-xl px-3 py-2 cursor-pointer">
-          <div>
-            <div class="text-[11px] font-bold text-rose-300">CPU経路表示（デバッグ）</div>
-            <div class="text-[9px] text-slate-400">計画ルート＆遅延認識リングを表示</div>
-          </div>
-          <input id="chk-show-cpu-path" type="checkbox" checked class="rounded accent-rose-400 w-4 h-4" />
-        </label>
-        <div class="text-[10px] text-slate-400 bg-slate-900/50 border border-slate-700/60 rounded-xl px-2.5 py-1.5 leading-relaxed">
-          CPU反応ラグ (0.2x〜1.5xランダム):<br>
-          <span class="text-rose-300 font-semibold">易 1.12s (0.22〜1.68s) / 普 0.72s (0.14〜1.08s) / 強 0.24s (0.05〜0.36s)</span><br>
-          CPU速度倍率 (毎試合ランダム・試合中一定):<br>
-          <span class="text-amber-300 font-semibold">易 0.50〜0.83x / 普 0.84〜1.16x / 強 1.17〜1.50x</span><br>
-          今試合の速度: <span id="cpu-speed-value" class="font-digital text-amber-300 font-bold">1.00x</span><br>
-          開始操作: <span class="text-sky-300 font-semibold">PS 〇ボタン / Enter</span>
-        </div>
-      </div>
     </section>
 
     <!-- 操作モード -->
@@ -619,10 +681,17 @@
           <option value="off">非表示</option>
         </select>
       </label>
+      <label class="flex items-center justify-between gap-2 text-[11px] text-slate-200 pt-1">
+        <span>タッチ操作タイプ (1P)</span>
+        <select id="select-touch-style" class="bg-slate-900/90 border border-slate-600/70 rounded-lg px-2 py-1 text-[10px] font-semibold text-white outline-none focus:border-sky-400">
+          <option value="button" selected>上下ボタン（デジタル）</option>
+          <option value="stick">上下スティック（PWM対応）</option>
+        </select>
+      </label>
       <p id="ctrl-hint-text" class="text-[10px] text-slate-400 leading-relaxed">
         PSパッド: 左スティック上下(L輪)＋右スティック上下(R輪) / 〇で開始<br>
         キー: <span class="text-slate-200 font-semibold">W/S</span>(L輪) ＋ <span class="text-slate-200 font-semibold">I/K</span> または <span class="text-slate-200 font-semibold">↑/↓</span>(R輪)<br>
-        スマホ横画面: 画面左右の <span class="text-sky-300 font-semibold">L輪 / R輪ボタン</span>（同時押し・上下スライド可）
+        スマホ横画面: 画面左右の <span class="text-sky-300 font-semibold">L輪 / R輪ボタン・スティック</span>（同時押し・PWM対応）
       </p>
     </section>
 
@@ -830,6 +899,31 @@
         試合開始 / リセット
       </button>
     </div>
+    <!-- デバッグ & CPU情報（メニュー最下部） -->
+    <div id="cpu-info-box" class="space-y-1.5 border-t border-slate-700/70 pt-2.5">
+      <label class="flex items-center justify-between bg-slate-900/70 border border-slate-700/80 rounded-xl px-3 py-2 cursor-pointer">
+        <div>
+          <div class="text-[11px] font-bold text-rose-300">CPU経路表示（デバッグ）</div>
+          <div class="text-[9px] text-slate-400">計画ルート＆遅延認識リングを表示</div>
+        </div>
+        <input id="chk-show-cpu-path" type="checkbox" class="rounded accent-rose-400 w-4 h-4" />
+      </label>
+      <label class="flex items-center justify-between bg-slate-900/70 border border-slate-700/80 rounded-xl px-3 py-2 cursor-pointer">
+        <div>
+          <div class="text-[11px] font-bold text-amber-300">全体速度 1/4（デバッグ）</div>
+          <div class="text-[9px] text-slate-400">物理・AI・試合時間を0.25xスロー再生</div>
+        </div>
+        <input id="chk-slow-motion" type="checkbox" class="rounded accent-amber-400 w-4 h-4" />
+      </label>
+      <div class="text-[10px] text-slate-400 bg-slate-900/50 border border-slate-700/60 rounded-xl px-2.5 py-1.5 leading-relaxed">
+        CPU反応ラグ (0.2x〜1.5xランダム):<br>
+        <span class="text-rose-300 font-semibold">易 1.12s (0.22〜1.68s) / 普 0.72s (0.14〜1.08s) / 強 0.24s (0.05〜0.36s) / めっ 0.08s (0.04〜0.12s)</span><br>
+        CPU速度倍率 (毎試合ランダム・試合中一定):<br>
+        <span class="text-amber-300 font-semibold">易 0.50〜0.83x / 普 0.84〜1.16x / 強 1.17〜1.50x / めっ 1.50x固定</span><br>
+        今試合の速度: <span id="cpu-speed-value" class="font-digital text-amber-300 font-bold">1.00x</span><br>
+        開始操作: <span class="text-sky-300 font-semibold">PS 〇ボタン / Enter</span>
+      </div>
+    </div>
   </aside>
 
   <!-- 右上端：試合演出・カウントダウンバナー（土俵に重ならない位置） -->
@@ -872,7 +966,7 @@
     </div>
   </footer>
 
-  <!-- スマホ横画面用 対向二輪タンク押しボタン操作（マルチタッチ・スライド対応） -->
+  <!-- スマホ横画面用 対向二輪タンク押しボタン／上下スティック操作（マルチタッチ・PWM対応） -->
   <div id="touch-controls" aria-label="タッチ操作ボタン">
     <!-- 左：L輪（左モーター） -->
     <div id="touch-pad-l" class="touch-pad" data-side="L">
@@ -884,6 +978,11 @@
       <div class="touch-btn touch-btn-rev" data-side="L" data-dir="-1">
         <span class="touch-arrow">▼</span>
         <span class="touch-sub">後退</span>
+      </div>
+      <div class="touch-stick-wrap" data-side="L">
+        <div class="touch-stick-centerline"></div>
+        <div class="touch-stick-fill" id="touch-stick-fill-l"></div>
+        <div class="touch-stick-thumb is-idle" id="touch-stick-thumb-l">0%</div>
       </div>
     </div>
 
@@ -897,6 +996,11 @@
       <div class="touch-btn touch-btn-rev" data-side="R" data-dir="-1">
         <span class="touch-arrow">▼</span>
         <span class="touch-sub">後退</span>
+      </div>
+      <div class="touch-stick-wrap" data-side="R">
+        <div class="touch-stick-centerline"></div>
+        <div class="touch-stick-fill" id="touch-stick-fill-r"></div>
+        <div class="touch-stick-thumb is-idle" id="touch-stick-thumb-r">0%</div>
       </div>
     </div>
   </div>
@@ -934,15 +1038,17 @@
     const state = {
       phase: 'ready',                  // 'ready' | 'countdown' | 'playing' | 'roundEnd' | 'matchEnd'
       matchMode: 'cpu-normal',         // 'cpu-easy' | 'cpu-normal' | 'cpu-hard' | 'pvp' | 'practice'
-      showCpuPath: true,               // CPU経路＆遅延認識リングの3Dデバッグ表示
-      pwmEnabled: false,               // true: アナログ比例PWM / false: デジタルON/OFF(100%)
-      pwmEnabledP2: false,             // 2P PWM制御（true: アナログ比例 / false: デジタル100%）
+      showCpuPath: false,              // デフォルトOFF
+      slowMotion: false,               // 追加: デバッグ用 1/4速スロー
+      pwmEnabled: false,
+      pwmEnabledP2: false, // 追加
       playerSpeedScale: 1.0,           // 1P速度倍率 (0.5 ～ 1.5)
       player2SpeedScale: 1.0,          // 2P速度倍率 (0.5 ～ 1.5)
       cpuSpeedScale: 1.0,              // CPU速度倍率 (0.50 ～ 1.50, 毎試合ランダム・試合中一定)
       invertSteer: false,
       invertSteerP2: false,            // 2P 左右反転
       touchMode: 'auto',               // 'auto' | 'on' | 'off'
+      touchStyle: 'button',            // 'button' | 'stick'（上下スティック・PWM対応）
       touchActive: false,              // 現在タッチボタンを表示中か
       pairingP1: 'auto',               // 'auto' | 'pad:<index>' | 'kb-full' | 'kb-left' | 'kb-right'
       pairingP2: 'auto',               // 'auto' | 'pad:<index>' | 'kb-full' | 'kb-left' | 'kb-right'
@@ -2331,7 +2437,7 @@
     }
 
     const touchInput = { L: 0, R: 0 };
-    const touchPointers = new Map(); // pointerId -> { side: 'L' | 'R', dir: -1 | 0 | 1 }
+    const touchPointers = new Map(); // pointerId -> { side: 'L' | 'R', val: -1..1 }
 
     function isTouchDeviceLikely() {
       const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
@@ -2344,21 +2450,45 @@
       return isTouchDeviceLikely() || (window.innerWidth <= 932 && window.innerHeight <= 540);
     }
 
+    function updateStickVisual(side, val) {
+      const s = side.toLowerCase();
+      const thumb = document.getElementById(`touch-stick-thumb-${s}`);
+      const fill = document.getElementById(`touch-stick-fill-${s}`);
+      if (!thumb || !fill) return;
+
+      const pct = Math.round(val * 100);
+      // 上端14%〜下端86%の範囲でツマミを移動
+      const topPct = 50 - val * 36;
+      thumb.style.top = `${topPct}%`;
+      thumb.textContent = pct === 0 ? '0%' : `${pct > 0 ? '+' : ''}${pct}%`;
+      thumb.classList.toggle('is-idle', Math.abs(val) < 0.01);
+      thumb.classList.toggle('is-rev', val < -0.01);
+
+      const hPct = Math.abs(val) * 36;
+      fill.style.top = val >= 0 ? `${50 - hPct}%` : '50%';
+      fill.style.height = `${hPct}%`;
+      fill.classList.toggle('is-rev', val < 0);
+    }
+
     function syncTouchInputFromPointers() {
       let L = 0;
       let R = 0;
       touchPointers.forEach(entry => {
-        if (entry.side === 'L' && entry.dir !== 0) L = entry.dir;
-        if (entry.side === 'R' && entry.dir !== 0) R = entry.dir;
+        if (entry.side === 'L') L = entry.val;
+        if (entry.side === 'R') R = entry.val;
       });
-      touchInput.L = L;
-      touchInput.R = R;
+      touchInput.L = clamp(L, -1, 1);
+      touchInput.R = clamp(R, -1, 1);
 
       document.querySelectorAll('#touch-controls .touch-btn').forEach(btn => {
         const side = btn.dataset.side;
         const dir = parseInt(btn.dataset.dir, 10);
-        btn.classList.toggle('is-pressed', side === 'L' ? L === dir : R === dir);
+        const v = side === 'L' ? touchInput.L : touchInput.R;
+        btn.classList.toggle('is-pressed', Math.sign(v) === dir && Math.abs(v) > 0.01);
       });
+
+      updateStickVisual('L', touchInput.L);
+      updateStickVisual('R', touchInput.R);
     }
 
     function clearTouchInputs() {
@@ -2370,6 +2500,7 @@
     function updateTouchControlsUI() {
       state.touchActive = shouldShowTouchControls();
       document.body.classList.toggle('touch-ui-active', state.touchActive);
+      document.body.classList.toggle('touch-style-stick', state.touchStyle === 'stick');
       const isCompactLandscape = window.innerWidth > window.innerHeight && window.innerHeight <= 560;
       document.body.classList.toggle('compact-landscape', isCompactLandscape);
 
@@ -2379,6 +2510,9 @@
       }
       const sel = document.getElementById('select-touch-mode');
       if (sel && sel.value !== state.touchMode) sel.value = state.touchMode;
+
+      const selStyle = document.getElementById('select-touch-style');
+      if (selStyle && selStyle.value !== state.touchStyle) selStyle.value = state.touchStyle;
 
       if (!state.touchActive) clearTouchInputs();
     }
@@ -2401,6 +2535,19 @@
       return clientY < (rect.top + rect.height * 0.5) ? 1 : -1;
     }
 
+    function resolvePadValue(padEl, clientY, allowDeadGap = true) {
+      if (state.touchStyle === 'stick') {
+        const wrap = padEl.querySelector('.touch-stick-wrap');
+        if (!wrap) return 0;
+        const rect = wrap.getBoundingClientRect();
+        const half = rect.height * 0.42; // 端まで指が行きすぎないよう84%幅でフル100%
+        const centerY = rect.top + rect.height * 0.5;
+        const raw = clamp((centerY - clientY) / Math.max(1, half), -1, 1);
+        return applyDeadzone(raw, state.deadzone);
+      }
+      return resolvePadDirection(padEl, clientY, allowDeadGap);
+    }
+
     function bindTouchControlEvents() {
       document.querySelectorAll('#touch-controls .touch-pad').forEach(padEl => {
         const side = padEl.dataset.side;
@@ -2410,18 +2557,18 @@
           e.preventDefault();
           initAudio();
           try { padEl.setPointerCapture(e.pointerId); } catch (_) {}
-          const dir = resolvePadDirection(padEl, e.clientY, false);
-          touchPointers.set(e.pointerId, { side, dir });
+          const val = resolvePadValue(padEl, e.clientY, false);
+          touchPointers.set(e.pointerId, { side, val });
           syncTouchInputFromPointers();
         });
 
         padEl.addEventListener('pointermove', e => {
           if (!touchPointers.has(e.pointerId)) return;
           e.preventDefault();
-          const dir = resolvePadDirection(padEl, e.clientY, true);
+          const val = resolvePadValue(padEl, e.clientY, true);
           const prev = touchPointers.get(e.pointerId);
-          if (!prev || prev.dir !== dir) {
-            touchPointers.set(e.pointerId, { side, dir });
+          if (!prev || Math.abs(prev.val - val) > 0.005) {
+            touchPointers.set(e.pointerId, { side, val });
             syncTouchInputFromPointers();
           }
         });
@@ -2500,12 +2647,15 @@
 
     function getCpuConfig(difficulty) {
       if (difficulty === 'cpu-easy') {
-        return { baseLagSec: 1.12, openingDelay: 0.40, planHoldMin: 0.72, speedMin: 0.50, speedMax: 0.83 };
+        return { baseLagSec: 1.12, openingDelay: 0.40, planHoldMin: 0.72, speedMin: 0.50, speedMax: 0.83, pauseMin: 0.80, pauseMax: 2.00 };
       }
       if (difficulty === 'cpu-hard') {
-        return { baseLagSec: 0.24, openingDelay: 0.15, planHoldMin: 0.32, speedMin: 1.17, speedMax: 1.50 };
+        return { baseLagSec: 0.24, openingDelay: 0.15, planHoldMin: 0.32, speedMin: 1.17, speedMax: 1.50, pauseMin: 0.15, pauseMax: 0.45 };
       }
-      return { baseLagSec: 0.72, openingDelay: 0.24, planHoldMin: 0.48, speedMin: 0.84, speedMax: 1.16 };
+      if (difficulty === 'cpu-veryhard') {
+        return { baseLagSec: 0.08, openingDelay: 0.08, planHoldMin: 0.16, speedMin: 1.50, speedMax: 1.50, pauseMin: 0.05, pauseMax: 0.15 };
+      }
+      return { baseLagSec: 0.72, openingDelay: 0.24, planHoldMin: 0.48, speedMin: 0.84, speedMax: 1.16, pauseMin: 0.40, pauseMax: 1.20 };
     }
 
     const OMEGA_PIVOT = MAX_WHEEL_SPEED / WHEEL_BASE;
@@ -2522,7 +2672,9 @@
       }
       return { x, z };
     }
-
+    function rollStraightLimit() {
+      return 2 + Math.floor(Math.random() * 6); // 2〜7回
+    }
     const cpuAI = {
       elapsed: 0,
       targetHistory: [],
@@ -2542,7 +2694,17 @@
       turnKind: 'pivot',
       aimElapsed: 0,
       reverseTimer: 0,
-      wasLifted: false
+      wasLifted: false,
+      // 追加: 始動パターン管理
+      openingMode: 'normal', // 'normal' | 'backEdge' | 'backDiag45'
+      openingDiagSign: 1,    // 45度後退の左右ランダム (1 | -1)
+      openingTimer: 0,
+      watchTimer: 0,         // 追加: その場旋回モードの経過時間
+      watchDuration: 0,       // 追加: その場旋回モードの目標時間 (0〜5秒)
+      // 追加: 直進回数計測＆一時停止
+      straightCount: 0,
+      straightLimit: 4,
+      pauseTimer: 0
     };
 
     function updateCpuSpeedUI() {
@@ -2590,6 +2752,18 @@
       cpuAI.aimElapsed = 0;
       cpuAI.reverseTimer = 0;
       cpuAI.wasLifted = false;
+
+      // 始動パターンをランダムに決定 (各1/3)
+      const patterns = ['backEdge', 'backDiag45', 'normal'];
+      cpuAI.openingMode = patterns[Math.floor(Math.random() * patterns.length)];
+      cpuAI.openingDiagSign = Math.random() < 0.5 ? 1 : -1;
+      cpuAI.openingTimer = 0;
+      cpuAI.watchTimer = 0;
+      cpuAI.watchDuration = 0;
+      cpuAI.straightCount = 0;
+      cpuAI.straightLimit = rollStraightLimit();
+      cpuAI.pauseTimer = 0;
+
       sampleCpuLagSec();
     }
 
@@ -2798,14 +2972,14 @@
         : '片輪';
       cpuAI.label = `${cpuAI.baseLabel}・${turnText}`;
     }
-
     function beginAimForCurrentWaypoint(me) {
       const wp = cpuAI.waypoints[cpuAI.wpIndex];
       if (!wp) return { L: 0, R: 0 };
       const diff = wrapAngle(Math.atan2(wp.x - me.pos.x, wp.z - me.pos.z) - me.yaw);
       const absDiff = Math.abs(diff);
 
-      if (absDiff <= 0.16) {
+      // ★ 許容角を 0.16 → 0.25 rad (約14°) に広げて細かな旋回を抑制
+      if (absDiff <= 0.25) {
         cpuAI.execPhase = 'dash';
         cpuAI.label = cpuAI.baseLabel;
         return { L: 1, R: 1 };
@@ -2815,12 +2989,18 @@
       const outwardDot = me.pos.x * Math.sin(me.yaw) + me.pos.z * Math.cos(me.yaw);
       const nearEdgeOutward = (distFromCenter > DOHYO_RADIUS - 0.20 && outwardDot > 0);
 
-      cpuAI.execPhase = 'aim';
-      cpuAI.turnSign = diff >= 0 ? 1 : -1;
-      if (nearEdgeOutward) {
-        cpuAI.turnKind = absDiff > 2.55 ? 'spin' : 'revPivot';
+      if (absDiff > 2.70) {
+        cpuAI.turnSign = cpuAI.turnSign || (diff >= 0 ? 1 : -1);
       } else {
-        cpuAI.turnKind = absDiff > 2.40 ? 'spin' : 'pivot';
+        cpuAI.turnSign = diff >= 0 ? 1 : -1;
+      }
+
+      cpuAI.execPhase = 'aim';
+      // ★ 土俵際かつ外向き、または角度差が大きいときはその場旋回(spin)を使う
+      if (nearEdgeOutward || absDiff > 2.4) {
+        cpuAI.turnKind = 'spin';
+      } else {
+        cpuAI.turnKind = 'pivot';
       }
       cpuAI.aimElapsed = 0;
       updateAimHudLabel();
@@ -2838,16 +3018,124 @@
       if (cpuAI.execPhase === 'waitGo') {
         cpuAI.label = '反応待ち';
         if (cpuAI.elapsed >= cfg.openingDelay) {
+          if (cpuAI.openingMode === 'backEdge') {
+            cpuAI.execPhase = 'openingBack';
+            cpuAI.planName = 'openingBack';
+            cpuAI.baseLabel = '始動:真後ろ';
+            cpuAI.label = '始動:真後ろ';
+            cpuAI.openingTimer = 0;
+            return { L: -1, R: -1 };
+          } else if (cpuAI.openingMode === 'backDiag45') {
+            cpuAI.execPhase = 'openingDiagTurn';
+            cpuAI.planName = 'openingDiag45';
+            cpuAI.baseLabel = '始動:45°後退';
+            cpuAI.label = '始動:45°後退・旋回';
+            cpuAI.openingTimer = 0;
+            return cpuAI.openingDiagSign > 0 ? { L: 0, R: 1 } : { L: 1, R: 0 };
+          }else {
+            planDohyoRoute(me, t);
+            if (cpuAI.planName === 'retreatSpace') {
+              return { L: -1, R: -1 };
+            }
+            return beginAimForCurrentWaypoint(me);
+          }
+        }
+        return { L: 0, R: 0 };
+      }
+
+      const myR = Math.hypot(me.pos.x, me.pos.z);
+
+      // 下がり終わった後の分岐（すぐ動き始める / その場で相手を向く をランダム50%）
+      const startPostBackBehavior = () => {
+        if (Math.random() < 0.5) {
+          // そのまま通常動作へ
+          planDohyoRoute(me, t);
+          if (cpuAI.planName === 'retreatSpace') {
+            return { L: -1, R: -1 };
+          }
+          return beginAimForCurrentWaypoint(me);
+        } else {
+          // その場で相手の方を向く（0〜5秒ランダム、回転のみ）
+          cpuAI.execPhase = 'openingWatch';
+          cpuAI.planName = 'openingWatch';
+          cpuAI.baseLabel = '始動:索敵待機';
+          cpuAI.label = '始動:索敵待機';
+          cpuAI.watchTimer = 0;
+          cpuAI.watchDuration = 1.0 + Math.random() * 4.0;
+          return { L: 0, R: 0 };
+        }
+      };
+
+      // 始動パターン: 真後ろ土俵際まで下がる
+      if (cpuAI.execPhase === 'openingBack') {
+        cpuAI.openingTimer += dt;
+        cpuAI.label = '始動:真後ろ';
+        if (myR >= DOHYO_RADIUS - 0.16 || cpuAI.openingTimer > 0.70) {
+          return startPostBackBehavior();
+        }
+        return { L: -1, R: -1 };
+      }
+
+      // 始動パターン: 45度後退（ステップ1: 45度旋回）
+      if (cpuAI.execPhase === 'openingDiagTurn') {
+        cpuAI.openingTimer += dt;
+        cpuAI.label = '始動:45°後退・旋回';
+        const targetYaw = cpuAI.openingDiagSign * (Math.PI / 4);
+        const diff = wrapAngle(targetYaw - me.yaw);
+        // ★ 1フレームの回転量を考慮した停止角
+        const stepAngle = OMEGA_PIVOT * state.cpuSpeedScale * dt;
+        if (Math.abs(diff) <= Math.max(0.12, stepAngle * 0.75) || cpuAI.openingTimer > 0.45) {
+          cpuAI.execPhase = 'openingDiagBack';
+          cpuAI.openingTimer = 0;
+          cpuAI.label = '始動:45°後退';
+          return { L: -1, R: -1 };
+        }
+        return diff >= 0 ? { L: 0, R: 1 } : { L: 1, R: 0 };
+      }
+
+      // 始動パターン: 45度後退（ステップ2: 土俵際まで後退）
+      if (cpuAI.execPhase === 'openingDiagBack') {
+        cpuAI.openingTimer += dt;
+        cpuAI.label = '始動:45°後退';
+        if (myR >= DOHYO_RADIUS - 0.16 || cpuAI.openingTimer > 0.75) {
+          return startPostBackBehavior();
+        }
+        return { L: -1, R: -1 };
+      }
+
+      // 始動パターン: その場で相手の方向を向く（移動なし・回転のみ）
+      if (cpuAI.execPhase === 'openingWatch') {
+        cpuAI.watchTimer += dt;
+        cpuAI.label = '始動:索敵待機';
+
+        // 相手との距離（反応ラグなしの実際の距離で接近判定）
+        const actualDist = Math.hypot(target.pos.x - me.pos.x, target.pos.z - me.pos.z);
+        const WATCH_APPROACH_DIST = 0.8; // 相手がこの距離(m)まで近づいたら通常動作へ
+
+        if (cpuAI.watchTimer >= cpuAI.watchDuration || actualDist <= WATCH_APPROACH_DIST) {
           planDohyoRoute(me, t);
           if (cpuAI.planName === 'retreatSpace') {
             return { L: -1, R: -1 };
           }
           return beginAimForCurrentWaypoint(me);
         }
-        return { L: 0, R: 0 };
-      }
 
-      const myR = Math.hypot(me.pos.x, me.pos.z);
+        // その場で超信地旋回して相手(遅延認識座標 t)の方を向く
+        const diff = wrapAngle(Math.atan2(t.x - me.pos.x, t.z - me.pos.z) - me.yaw);
+        const absDiff = Math.abs(diff);
+        // ★ 1フレームの回転量を考慮した停止角（超信地旋回は OMEGA_SPIN を使用）
+        const stepAngle = OMEGA_SPIN * state.cpuSpeedScale * dt;
+        if (absDiff <= Math.max(0.35, stepAngle * 0.75)) {
+            return { L: 0, R: 0 };
+          }
+        // ★修正: 真後ろ付近(155°以上)なら前回の旋回方向を維持して左右バタつきを防止
+        if (absDiff > 2.70) {
+          cpuAI.turnSign = cpuAI.turnSign || (diff >= 0 ? 1 : -1);
+        } else {
+          cpuAI.turnSign = diff >= 0 ? 1 : -1;
+        }
+        return cpuAI.turnSign >= 0 ? { L: -1, R: 1 } : { L: 1, R: -1 };
+      }
 
       const isLifted = me.dfRatio < 0.55 || me.scoopedTimer > 0.15;
       let forceReplan = false;
@@ -2874,7 +3162,21 @@
         }
         return beginAimForCurrentWaypoint(me);
       }
-
+      if (cpuAI.execPhase === 'pause') {
+        cpuAI.pauseTimer -= dt;
+        cpuAI.label = '一時停止';
+        if (cpuAI.pauseTimer <= 0) {
+          cpuAI.wpIndex++;
+          if (cpuAI.wpIndex >= cpuAI.waypoints.length) {
+            planDohyoRoute(me, t);
+            if (cpuAI.planName === 'retreatSpace') {
+              return { L: -1, R: -1 };
+            }
+          }
+          return beginAimForCurrentWaypoint(me);
+        }
+        return { L: 0, R: 0 };
+      }
       if (cpuAI.execPhase === 'reverse') {
         cpuAI.reverseTimer -= dt;
         if (cpuAI.reverseTimer <= 0 || myR > DOHYO_RADIUS - 0.18) {
@@ -2900,19 +3202,17 @@
         cpuAI.aimElapsed += dt;
         const diff = wrapAngle(Math.atan2(wp.x - me.pos.x, wp.z - me.pos.z) - me.yaw);
         const omegaExpected = (cpuAI.turnKind === 'spin' ? OMEGA_SPIN : OMEGA_PIVOT) * state.cpuSpeedScale;
-        const stopAngle = Math.max(0.16, omegaExpected * dt * 0.6);
-        const crossedZero = diff * cpuAI.turnSign < 0;
-        const maxAimTime = 0.42 / Math.max(0.5, state.cpuSpeedScale);
+        // ★ 係数を 0.6 → 0.85 に上げて、1フレーム先での飛び越えを防ぐ
+        const stopAngle = Math.max(0.18, omegaExpected * dt * 0.85);
+        const maxAimTime = 1.5 / Math.max(0.5, state.cpuSpeedScale);
 
-        if (Math.abs(diff) <= stopAngle || crossedZero || cpuAI.aimElapsed > maxAimTime) {
+        if (Math.abs(diff) <= stopAngle || cpuAI.aimElapsed > maxAimTime) {
           cpuAI.execPhase = 'dash';
           cpuAI.label = cpuAI.baseLabel;
           return { L: 1, R: 1 };
         }
-
         return outputForTurnKind(cpuAI.turnKind, cpuAI.turnSign);
       }
-
       const dxWp = wp.x - me.pos.x;
       const dzWp = wp.z - me.pos.z;
       const distWp = Math.hypot(dxWp, dzWp);
@@ -2925,6 +3225,15 @@
       const hittingWhiteLine = !isFinal && myR > DOHYO_RADIUS - 0.12 && outwardDot > 0;
 
       if (reached || hittingWhiteLine) {
+        cpuAI.straightCount++;
+        if (cpuAI.straightCount >= cpuAI.straightLimit) {
+          cpuAI.straightCount = 0;
+          cpuAI.straightLimit = rollStraightLimit();
+          cpuAI.pauseTimer = randRange(cfg.pauseMin, cfg.pauseMax);
+          cpuAI.execPhase = 'pause';
+          cpuAI.label = '一時停止';
+          return { L: 0, R: 0 };
+        }
         cpuAI.wpIndex++;
         if (cpuAI.wpIndex >= cpuAI.waypoints.length) {
           planDohyoRoute(me, t);
@@ -3412,6 +3721,7 @@
         'cpu-easy': 'CPU (易しい)',
         'cpu-normal': 'CPU (普通)',
         'cpu-hard': 'CPU (強い)',
+        'cpu-veryhard': 'CPU (めっちゃつよい)',
         'pvp': 'PLAYER 2',
         'practice': 'ソロ練習'
       };
@@ -3474,6 +3784,8 @@
       document.getElementById('btn-hud-start').classList.add('hidden');
     }
 
+    
+
     function finishMatch(p1Won) {
       state.phase = 'matchEnd';
       clearTouchInputs();
@@ -3492,6 +3804,7 @@
         'cpu-easy': 'CPU対戦（易しい）',
         'cpu-normal': 'CPU対戦（普通）',
         'cpu-hard': 'CPU対戦（強い）',
+        'cpu-veryhard': 'CPU対戦（めっちゃつよい）',
         'pvp': '2Pローカル対戦'
       };
       const modeLabel = modeMap[state.matchMode] || '対戦';
@@ -3507,6 +3820,7 @@
         'cpu-easy': 'CPU（易しい）',
         'cpu-normal': 'CPU（普通）',
         'cpu-hard': 'CPU（強い）',
+        'cpu-veryhard': 'CPU（めっちゃつよい）',
         'pvp': 'PLAYER 2'
       };
       const opponentName = opponentMap[state.matchMode] || meta.p2Name;
@@ -4462,7 +4776,6 @@
       });
 
       document.getElementById('btn-pair-fix-conflict').addEventListener('click', () => {
-        cancelPairingListen();
         const gpInfo = getConnectedGamepads();
         const cur = resolvePlayerBindings(gpInfo);
         if (kbDevicesOverlap(cur.p1.id, cur.p2.id)) {
@@ -4480,111 +4793,139 @@
         state.showCpuPath = e.target.checked;
         updateCpuPathOverlay();
       });
-
-      document.getElementById('btn-practice-reset').addEventListener('click', () => {
-        resetRobotPositions();
-        state.practiceRespawnTimer = 0;
+      document.getElementById('chk-slow-motion').addEventListener('change', e => {
+        state.slowMotion = e.target.checked;
       });
-
       document.getElementById('chk-pwm-enabled').addEventListener('change', e => {
         state.pwmEnabled = e.target.checked;
       });
-
       document.getElementById('chk-invert-steer').addEventListener('change', e => {
         state.invertSteer = e.target.checked;
+      });
+      document.getElementById('btn-touch-toggle').addEventListener('click', () => {
+        state.touchMode = state.touchActive ? 'off' : 'on';
+        updateTouchControlsUI();
+      });
+      document.getElementById('select-touch-mode').addEventListener('change', e => {
+        state.touchMode = e.target.value;
+        updateTouchControlsUI();
+      });
+      document.getElementById('select-touch-style').addEventListener('change', e => {
+        state.touchStyle = e.target.value;
+        clearTouchInputs();
+        updateTouchControlsUI();
       });
 
       document.getElementById('slider-player-speed').addEventListener('input', e => {
         state.playerSpeedScale = parseFloat(e.target.value);
         document.getElementById('val-player-speed').textContent = `${state.playerSpeedScale.toFixed(2)}x`;
       });
-
-
       document.getElementById('slider-deadzone').addEventListener('input', e => {
         state.deadzone = parseFloat(e.target.value);
         document.getElementById('val-deadzone').textContent = state.deadzone.toFixed(2);
       });
 
+      // 2P専用操作設定（PWM・左右反転・速度倍率・デッドゾーン）
       document.getElementById('chk-pwm-enabled-p2').addEventListener('change', e => {
         state.pwmEnabledP2 = e.target.checked;
       });
-
       document.getElementById('chk-invert-steer-p2').addEventListener('change', e => {
         state.invertSteerP2 = e.target.checked;
       });
-
       document.getElementById('slider-player2-speed').addEventListener('input', e => {
         state.player2SpeedScale = parseFloat(e.target.value);
         document.getElementById('val-player2-speed').textContent = `${state.player2SpeedScale.toFixed(2)}x`;
       });
-
       document.getElementById('slider-deadzone-p2').addEventListener('input', e => {
         state.deadzoneP2 = parseFloat(e.target.value);
         document.getElementById('val-deadzone-p2').textContent = state.deadzoneP2.toFixed(2);
       });
-
       document.getElementById('btn-copy-p1-ctrl').addEventListener('click', () => {
         state.pwmEnabledP2 = state.pwmEnabled;
         state.invertSteerP2 = state.invertSteer;
         state.player2SpeedScale = state.playerSpeedScale;
         state.deadzoneP2 = state.deadzone;
-
         document.getElementById('chk-pwm-enabled-p2').checked = state.pwmEnabledP2;
         document.getElementById('chk-invert-steer-p2').checked = state.invertSteerP2;
         document.getElementById('slider-player2-speed').value = state.player2SpeedScale;
         document.getElementById('val-player2-speed').textContent = `${state.player2SpeedScale.toFixed(2)}x`;
         document.getElementById('slider-deadzone-p2').value = state.deadzoneP2;
         document.getElementById('val-deadzone-p2').textContent = state.deadzoneP2.toFixed(2);
+        playTone(740, 0.06, 'sine', 0.1);
       });
 
-      document.getElementById('btn-camera-cycle').addEventListener('click', cycleCameraMode);
       document.querySelectorAll('.cam-btn').forEach(btn => {
         btn.addEventListener('click', () => setCameraMode(btn.dataset.cam));
       });
+      document.getElementById('btn-camera-cycle').addEventListener('click', cycleCameraMode);
 
-      document.getElementById('btn-audio-toggle').addEventListener('click', e => {
-        initAudio();
-        state.audioEnabled = !state.audioEnabled;
-        e.currentTarget.textContent = state.audioEnabled ? '🔊' : '🔇';
+      document.getElementById('slider-camera-zoom').addEventListener('input', e => {
+        setCameraZoom(parseFloat(e.target.value));
+      });
+      document.getElementById('btn-camera-zoom-reset').addEventListener('click', () => {
+        setCameraZoom(1.0);
       });
 
-      document.getElementById('btn-start-match').addEventListener('click', () => startMatch(true));
+      document.getElementById('slider-camera-elev').addEventListener('input', e => {
+        setCameraElevOffset(parseFloat(e.target.value));
+      });
+      document.getElementById('btn-camera-elev-reset').addEventListener('click', () => {
+        setCameraElevOffset(0);
+      });
+
+      document.getElementById('slider-camera-pan-y').addEventListener('input', e => {
+        setCameraPanY(parseFloat(e.target.value));
+      });
+      document.getElementById('btn-camera-pan-y-reset').addEventListener('click', () => {
+        setCameraPanY(0);
+      });
+
+      document.getElementById('btn-audio-toggle').addEventListener('click', e => {
+        state.audioEnabled = !state.audioEnabled;
+        e.currentTarget.textContent = state.audioEnabled ? '🔊' : '🔇';
+        if (state.audioEnabled) initAudio();
+      });
+
+      document.getElementById('btn-start-match').addEventListener('click', () => {
+        state.panelOpen = false;
+        panel.style.transform = 'translateX(-120%)';
+        startMatch(true);
+      });
       document.getElementById('btn-hud-start').addEventListener('click', () => startMatch(true));
       document.getElementById('btn-rematch').addEventListener('click', () => startMatch(true));
       document.getElementById('btn-share-twitter').addEventListener('click', shareResultToTwitter);
+      document.getElementById('btn-practice-reset').addEventListener('click', () => {
+        resetRobotPositions();
+        showBanner('復帰', '仕切り線へ戻しました');
+      });
 
+      // CAD対象機体タブ・コピー・リセット
       document.getElementById('cad-tab-1').addEventListener('click', () => setActiveCadSlot(1));
       document.getElementById('cad-tab-2').addEventListener('click', () => setActiveCadSlot(2));
       document.getElementById('btn-copy-cad').addEventListener('click', handleCopyCadButton);
+      document.getElementById('btn-reset-cad').addEventListener('click', () => resetCadModel(activeCadSlot));
 
+      // CAD D&D & 複数ファイル選択
       const dropzone = document.getElementById('cad-dropzone');
       const fileInput = document.getElementById('cad-file-input');
       dropzone.addEventListener('click', () => fileInput.click());
       fileInput.addEventListener('change', e => {
-        loadCadFiles(e.target.files, activeCadSlot);
-        e.target.value = '';
+        if (e.target.files && e.target.files.length > 0) loadCadFiles(e.target.files, activeCadSlot);
       });
-
-      ['dragenter', 'dragover'].forEach(evt => {
-        dropzone.addEventListener(evt, e => {
-          e.preventDefault();
-          dropzone.classList.add(activeCadSlot === 2 ? 'drop-active-enemy' : 'drop-active');
-        });
+      dropzone.addEventListener('dragover', e => {
+        e.preventDefault();
+        dropzone.classList.add(activeCadSlot === 2 ? 'drop-active-enemy' : 'drop-active');
       });
-      ['dragleave', 'drop'].forEach(evt => {
-        dropzone.addEventListener(evt, e => {
-          e.preventDefault();
-          dropzone.classList.remove('drop-active', 'drop-active-enemy');
-        });
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('drop-active', 'drop-active-enemy');
       });
       dropzone.addEventListener('drop', e => {
-        if (e.dataTransfer.files && e.dataTransfer.files.length) {
-          loadCadFiles(e.dataTransfer.files, activeCadSlot);
-        }
+        e.preventDefault();
+        dropzone.classList.remove('drop-active', 'drop-active-enemy');
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) loadCadFiles(e.dataTransfer.files, activeCadSlot);
       });
 
-      document.getElementById('btn-reset-cad').addEventListener('click', () => resetCadModel(activeCadSlot));
-
+      // Fusion色味・質感設定（両機共通）
       document.getElementById('chk-cad-srgb').addEventListener('change', e => {
         state.cadSrgbFix = e.target.checked;
         applyCadMaterialSettingsAll();
@@ -4599,6 +4940,7 @@
         applyCadMaterialSettingsAll();
       });
 
+      // 向き合わせ補助ボタン（選択中スロットに適用）
       document.getElementById('btn-cad-zup').addEventListener('click', () => {
         cadSlots[activeCadSlot].rot = { x: -90, y: 0, z: 0 };
         syncCadRotSliders();
@@ -4607,28 +4949,34 @@
         cadSlots[activeCadSlot].rot = { x: 0, y: 0, z: 0 };
         syncCadRotSliders();
       });
-      ['x', 'y', 'z'].forEach(axis => {
-        document.getElementById(`btn-cad-r${axis}90`).addEventListener('click', () => {
-          const slot = cadSlots[activeCadSlot];
-          let next = slot.rot[axis] + 90;
-          if (next > 180) next -= 360;
-          slot.rot[axis] = next;
-          syncCadRotSliders();
-        });
+      document.getElementById('btn-cad-rx90').addEventListener('click', () => {
+        const rot = cadSlots[activeCadSlot].rot;
+        rot.x = ((rot.x + 90 + 180) % 360) - 180;
+        syncCadRotSliders();
+      });
+      document.getElementById('btn-cad-ry90').addEventListener('click', () => {
+        const rot = cadSlots[activeCadSlot].rot;
+        rot.y = ((rot.y + 90 + 180) % 360) - 180;
+        syncCadRotSliders();
+      });
+      document.getElementById('btn-cad-rz90').addEventListener('click', () => {
+        const rot = cadSlots[activeCadSlot].rot;
+        rot.z = ((rot.z + 90 + 180) % 360) - 180;
+        syncCadRotSliders();
       });
 
+      // スケール・回転・高さオフセットスライダー（選択中スロットに適用）
       document.getElementById('slider-cad-scale').addEventListener('input', e => {
         const slot = cadSlots[activeCadSlot];
         slot.scale = parseFloat(e.target.value);
         document.getElementById('val-cad-scale').textContent = slot.scale.toFixed(2);
         realignCadModel(activeCadSlot);
       });
-      ['rx', 'ry', 'rz'].forEach(axis => {
-        document.getElementById(`slider-cad-${axis}`).addEventListener('input', e => {
+      ['x', 'y', 'z'].forEach(axis => {
+        document.getElementById(`slider-cad-r${axis}`).addEventListener('input', e => {
           const slot = cadSlots[activeCadSlot];
-          const deg = parseInt(e.target.value, 10);
-          slot.rot[axis[1]] = deg;
-          document.getElementById(`val-cad-${axis}`).textContent = deg;
+          slot.rot[axis] = parseInt(e.target.value, 10);
+          document.getElementById(`val-cad-r${axis}`).textContent = slot.rot[axis];
           realignCadModel(activeCadSlot);
         });
       });
@@ -4638,41 +4986,15 @@
         document.getElementById('val-cad-yoff').textContent = `${slot.yOffsetMm} mm`;
         realignCadModel(activeCadSlot);
       });
-
-      document.getElementById('btn-touch-toggle').addEventListener('click', () => {
-        state.touchMode = state.touchActive ? 'off' : 'on';
-        updateTouchControlsUI();
-      });
-      document.getElementById('select-touch-mode').addEventListener('change', e => {
-        state.touchMode = e.target.value;
-        updateTouchControlsUI();
-      });
-      window.addEventListener('orientationchange', () => {
-        setTimeout(onWindowResize, 120);
-      });
-      bindTouchControlEvents();
-
-      document.getElementById('btn-camera-zoom-reset').addEventListener('click', () => setCameraZoom(1.0));
-      document.getElementById('slider-camera-zoom').addEventListener('input', e => {
-        setCameraZoom(parseFloat(e.target.value));
-      });
-      document.getElementById('btn-camera-elev-reset').addEventListener('click', () => setCameraElevOffset(0));
-      document.getElementById('slider-camera-elev').addEventListener('input', e => {
-        setCameraElevOffset(parseFloat(e.target.value));
-      });
-      document.getElementById('btn-camera-pan-y-reset').addEventListener('click', () => setCameraPanY(0));
-      document.getElementById('slider-camera-pan-y').addEventListener('input', e => {
-        setCameraPanY(parseFloat(e.target.value));
-      });
     }
 
     function setCameraMode(mode) {
-      const validMode = mode === 'side' ? 'side' : 'rc';
-      state.cameraMode = validMode;
-      const labels = { rc: 'RC視点', side: 'サイド' };
-      document.getElementById('camera-label').textContent = labels[validMode];
+      state.cameraMode = mode;
+      const labels = { rc: 'RC視点', side: 'サイド観戦' };
+      document.getElementById('camera-label').textContent = labels[mode] || 'RC視点';
       document.querySelectorAll('.cam-btn').forEach(btn => {
-        btn.className = btn.dataset.cam === validMode
+        const active = btn.dataset.cam === mode;
+        btn.className = active
           ? 'cam-btn py-1.5 rounded-lg text-[11px] font-bold border border-sky-400 bg-sky-500/20 text-sky-300'
           : 'cam-btn py-1.5 rounded-lg text-[11px] font-bold border border-slate-600 bg-slate-800/60 text-slate-300';
       });
@@ -4693,48 +5015,51 @@
     }
 
     /*************************************************************************
-     * 13. メインアニメーションループ（6サブステップ物理）
+     * 13. メインアニメーションループ
      *************************************************************************/
-    let lastTime = 0;
+    let lastTime = performance.now();
 
     function animate(now) {
       requestAnimationFrame(animate);
-      const dt = Math.min(0.04, (now - lastTime) / 1000 || 0.016);
+      const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      const dt = rawDt * (state.slowMotion ? 0.25 : 1.0);
       lastTime = now;
 
-      const gpInfo = getConnectedGamepads();
+      const bindings = getGamepadInputs();
       if (state.pairingListenTarget !== null) {
-        pollPairingListen(gpInfo);
+        pollPairingListen(getConnectedGamepads());
+      } else {
+        handleGamepadStartButton(bindings);
       }
-      const bindings = resolvePlayerBindings(gpInfo);
-      updateGamepadStatusUI(gpInfo, bindings);
-      refreshPairingUI(gpInfo, bindings);
-      handleGamepadStartButton(bindings);
 
       if (state.phase === 'playing') {
-        const p1In = computePlayerInput(bindings.p1, true);
-        robot1.inputL = p1In.L;
-        robot1.inputR = p1In.R;
+        const in1 = computePlayerInput(bindings.p1, true);
+        robot1.inputL = in1.L;
+        robot1.inputR = in1.R;
 
         if (state.matchMode === 'practice') {
           robot2.inputL = 0;
           robot2.inputR = 0;
         } else if (state.matchMode === 'pvp') {
-          const p2In = computePlayerInput(bindings.p2, false);
-          robot2.inputL = p2In.L;
-          robot2.inputR = p2In.R;
-        } else {
-          const aiIn = computeAIInput(robot2, robot1, dt);
-          robot2.inputL = aiIn.L;
-          robot2.inputR = aiIn.R;
+          const in2 = computePlayerInput(bindings.p2, false);
+          robot2.inputL = in2.L;
+          robot2.inputR = in2.R;
         }
+        // ★ ここにあった computeAIInput は下のループ内へ移動
       } else {
-        robot1.inputL = 0; robot1.inputR = 0;
-        robot2.inputL = 0; robot2.inputR = 0;
+        robot1.inputL = 0;
+        robot1.inputR = 0;
+        robot2.inputL = 0;
+        robot2.inputR = 0;
       }
 
       const subDt = dt / SUBSTEPS;
       for (let s = 0; s < SUBSTEPS; s++) {
+        if (state.phase === 'playing' && state.matchMode.startsWith('cpu-')) {
+          const ai = computeAIInput(robot2, robot1, subDt);
+          robot2.inputL = ai.L;
+          robot2.inputR = ai.R;
+        }
         stepRobotPhysics(robot1, subDt);
         if (state.matchMode !== 'practice') {
           stepRobotPhysics(robot2, subDt);
@@ -4744,31 +5069,58 @@
 
       syncRobotMeshes();
       updateCpuPathOverlay();
-      updateMatchLogic(dt, bindings);
       updateSparks(dt);
-      updateCamera(dt);
+      updateMatchLogic(dt, bindings);
       updateMotorSound(robot1, robot2);
       updateHUD();
+      updateCamera(rawDt);
 
       renderer.render(scene, camera);
     }
 
-    window.onload = function () {
-      initThree();
-      bindUIEvents();
-      applyModeUI();
-      refreshCadPanelUI();
-      updateScoreUI();
-      updateTouchControlsUI();
-      updateCameraZoomUI();
-      updateCameraVerticalUI();
-      updateBannerPosition();
-      if (window.innerWidth < 768 || window.innerHeight < 560) {
-        state.panelOpen = false;
-        document.getElementById('settings-panel').style.transform = 'translateX(-120%)';
-      }
-      requestAnimationFrame(animate);
-    };
+    initThree();
+    bindUIEvents();
+    bindTouchControlEvents();
+    updateTouchControlsUI();
+    updateBannerPosition();
+    if (isTouchDeviceLikely() || window.innerWidth <= 900) {
+      state.panelOpen = false;
+      document.getElementById('settings-panel').style.transform = 'translateX(-120%)';
+    }
+    updateScoreUI();
+    updateCameraZoomUI();
+    updateCameraVerticalUI();
+    applyModeUI();
+    function loadDefaultObjMtl(slotId, objUrl, mtlUrl, label, rot = { x: -90, y: 0, z: 0 }, scale = 1.0, yOffsetMm = 0) {
+      const mtlLoader = new THREE.MTLLoader();
+      mtlLoader.load(
+        mtlUrl,
+        materials => {
+          materials.preload();
+          const objLoader = new THREE.OBJLoader();
+          objLoader.setMaterials(materials);
+          objLoader.load(
+            objUrl,
+            obj => {
+              const slot = cadSlots[slotId];
+              slot.rot = { ...rot };
+              slot.scale = scale;
+              slot.yOffsetMm = yOffsetMm;
+              setCustomCadObject(slotId, obj, label, 'obj+mtl', 'デフォルト機体');
+            },
+            undefined,
+            err => console.warn('OBJ読込エラー:', err)
+          );
+        },
+        undefined,
+        err => console.warn('MTL読込エラー:', err)
+      );
+    }
+
+    // 自機(1)と敵機(2)を自動で読み込む
+    loadDefaultObjMtl(1, './models/player1.obj', './models/player1.mtl', 'player1.obj', { x: -90, y: 0, z: 0 }, 1.0, 0);
+    loadDefaultObjMtl(2, './models/player2.obj', './models/player2.mtl', 'player2.obj', { x: -90, y: 0, z: 0 }, 1.0, 0);
+    requestAnimationFrame(animate);
   </script>
 </body>
 </html>
